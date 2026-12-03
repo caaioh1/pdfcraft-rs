@@ -40,6 +40,23 @@ pub(crate) fn mac_shortcuts(ctx: &egui::Context) -> bool {
     ctx.os() == egui::os::OperatingSystem::Mac
 }
 
+/// How a shortcut is written in the current interface language: `⇧⌘S` on macOS, and elsewhere the key names
+/// of the catalog's `key` context (`Strg+Umschalt+S`), which fall back to the English names.
+pub(crate) fn shortcut_text(shortcut: Shortcut, mac: bool) -> String {
+    if mac {
+        return shortcut.label(true);
+    }
+    let mut parts = Vec::new();
+    if shortcut.command || shortcut.mac_ctrl {
+        parts.push(crate::i18n::key_name("Ctrl"));
+    }
+    if shortcut.shift {
+        parts.push(crate::i18n::key_name("Shift"));
+    }
+    parts.push(crate::i18n::key_name(shortcut.key));
+    parts.join("+")
+}
+
 /// How a command's chord is written in a menu row (`⌘C` or `Ctrl+C`): the registry's shortcut, and the
 /// clipboard chords for Copy and Paste, which the framework's clipboard commands own.
 pub(crate) fn chord_label(ctx: &egui::Context, id: &str) -> Option<String> {
@@ -48,7 +65,7 @@ pub(crate) fn chord_label(ctx: &egui::Context, id: &str) -> Option<String> {
         .and_then(|c| c.shortcut_for(mac))
         .or((id == "edit.copy").then_some(COPY))
         .or((id == "edit.paste").then_some(Shortcut::cmd("V")))?;
-    Some(shortcut.label(mac))
+    Some(shortcut_text(shortcut, mac))
 }
 
 impl PdfCraftApp {
@@ -72,6 +89,16 @@ impl PdfCraftApp {
         // The OCR Verify screen keeps the window's toolbars and owns F8 and Shift+F8 (the next
         // and previous word to review), so they don't show or hide the interface there.
         if id == crate::viewer_prefs::TOGGLE && self.ocr_verify.open {
+            return;
+        }
+        // The find bar's Previous and Next arrows (and their chords) fire app-scope commands the
+        // bar does not take itself: step the active view's search here, as Enter does in the bar.
+        if matches!(id, "find.next" | "find.previous") {
+            if let Some(view) = self.active.and_then(|i| self.views.get_mut(i))
+                && view.find.is_some()
+            {
+                view.find_step(id == "find.next");
+            }
             return;
         }
         if self.run_catalog_command(ctx, fired) {
@@ -241,6 +268,13 @@ impl PdfCraftApp {
             }
             tool if tool.strip_prefix("tools.").and_then(pdfcraft_engine::catalog::group).is_some() => {
                 if let Some(g) = tool.strip_prefix("tools.").and_then(pdfcraft_engine::catalog::group) {
+                    self.select_tool(ctx, g.id);
+                }
+            }
+            // The palette's tool rows (`chrome::mode_bar`) name the group in a parameter.
+            "tool.group" => {
+                let group = fired.command.params.get("group").and_then(serde_json::Value::as_str).and_then(pdfcraft_engine::catalog::group);
+                if let Some(g) = group {
                     self.select_tool(ctx, g.id);
                 }
             }
@@ -437,6 +471,7 @@ impl PdfCraftApp {
             "protect.remove_hidden" => self.open_remove_hidden(),
             "print.dialog" => self.open_print(),
             "optimize.advanced" => crate::optimize_ui::open_optimizer(self, ctx),
+            "optimize.audit" => crate::optimize_ui::open_space_audit(self, ctx, false),
             "doc.compare" => crate::compare_ui::open_compare_dialog(self, ctx),
             "standards.pdfa" => self.open_pdfa(),
             "actions.wizard" => crate::actions_ui::open_wizard(self, ctx, None),
@@ -567,7 +602,9 @@ impl PdfCraftApp {
                 let on = !self.full_screen();
                 self.set_full_screen(on);
             }
+            "view.full_screen_with_menu_bar" => self.toggle_full_screen_with_menu_bar(),
             "view.read_mode" => self.switch_mode(ctx, if self.mode == Mode::Read { Mode::AllTools } else { Mode::Read }, false),
+            "view.rulers" => self.show_rulers = !self.show_rulers,
             "view.split" => self.toggle_split(ctx),
             crate::viewer_prefs::TOGGLE => self.toggle_interface(),
             "view.previous_view" | "view.next_view" => {
@@ -632,7 +669,9 @@ impl PdfCraftApp {
                 self.apply_edit(ctx, Edit::RotatePages { pages: targets, degrees: -90 });
             }
             "page.delete" => {
-                self.apply_edit(ctx, Edit::DeletePages { pages: targets });
+                if let Some(i) = active {
+                    self.request_delete_pages(i, targets);
+                }
             }
             "page.insert_blank" => {
                 if let (Some(i), Some(&last)) = (active, targets.last())

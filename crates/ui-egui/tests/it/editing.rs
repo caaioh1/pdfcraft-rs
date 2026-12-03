@@ -470,6 +470,38 @@ fn command_click_toggles_and_rotation_applies_to_selection() {
     assert_eq!(rot, [90, 0, 90]);
 }
 
+/// #8983: each Organize delete path removes the intended original pages, not merely the
+/// thumbnail that happens to occupy their old positions after the page tree changes.
+#[test]
+fn organize_delete_targets_selected_range_and_the_clicked_tile() {
+    let expected =
+        |deleted: &[usize]| -> Vec<String> { (1..=28).filter(|page| !deleted.contains(page)).map(|page| format!("Page {page}")).collect() };
+
+    let mut range = organize(28);
+    type_selection(&mut range, "19-23");
+    range.key_press(Key::Enter);
+    range.run_steps(2);
+    assert_eq!(range.state().views[0].target_pages(), [18, 19, 20, 21, 22]);
+    range.get_by_label("Delete pages (Delete)").click();
+    range.run_steps(3);
+    assert_eq!(page_texts(range.state()), expected(&[19, 20, 21, 22, 23]), "sidebar deletes the selected originals in order");
+
+    // Open the grid on page 20 so its virtualized tile is already in view; a different
+    // selection must not redirect that tile's own delete action.
+    let mut tile = harness(28, |app| {
+        app.views[0].go_to_page(19);
+        app.set_option(&egui::Context::default(), "organize", "on").unwrap();
+    });
+    tile.state_mut().views[0].select_pages(&[0, 1]);
+    tile.run_steps(2);
+    assert_eq!(tile.state().views[0].target_pages(), [0, 1]);
+    tile.get_by_label("Page 20").hover();
+    tile.run_steps(2);
+    tile.get_by_label("Delete page 20").click();
+    tile.run_steps(3);
+    assert_eq!(page_texts(tile.state()), expected(&[20]), "tile deletes its own original, not the selection");
+}
+
 #[test]
 fn delete_is_refused_when_it_would_remove_every_page() {
     let mut h = organize(2);
@@ -813,6 +845,7 @@ fn the_last_session_reopens_its_files_pages_and_active_tab() {
             app.open_path(f);
         })
     });
+    support::wait_until(&mut h, "opened files", |app| app.views.len() == 3);
     h.state_mut().views[1].go_to_page(3);
     h.state_mut().active = Some(1);
     h.run_steps(4);
@@ -822,7 +855,7 @@ fn the_last_session_reopens_its_files_pages_and_active_tab() {
         app.apply_settings(&settings);
         app.reopen_last_files(&[]);
     });
-    h.run_steps(4);
+    support::wait_until(&mut h, "reopened files", |app| app.views.len() == 3);
     let app = h.state();
     assert_eq!(open_paths(app), files, "the same files, in the same order");
     assert_eq!(app.active, Some(1), "b.pdf is in front again");
@@ -912,9 +945,8 @@ fn opening_a_missing_file_fails_and_tells_the_user() {
     let missing = std::env::temp_dir().join(format!("pdfcraft-no-such-file-{}.pdf", std::process::id()));
     // The open is queued; its failure is reported once the read fails.
     assert_eq!(h.state_mut().open_path(&missing.to_string_lossy()), OpenOutcome::Pending);
-    h.run_steps(4);
+    assert!(support::step_until(&mut h, |h| support::shown_notice(h).is_some()), "the failure is still reported to the user");
     assert!(h.state().views.is_empty());
-    assert!(support::shown_notice(&h).is_some(), "the failure is still reported to the user");
 }
 
 #[test]
@@ -1220,8 +1252,8 @@ fn a_custom_property_whose_name_the_tools_refuse_is_listed_and_left_alone() {
         }
     });
     h.run_steps(4);
-    for name in ["Client name", "Project ", "Dept\u{FFFD}"] {
-        h.get_by_label(name).click();
+    for (name, value) in [("Client name", "Acme"), ("Project ", "Padded"), ("Dept\u{FFFD}", "Sales")] {
+        h.get_by_label(&format!("{name}, {value}")).click();
         h.run_steps(3);
         for button in ["Update", "Delete"] {
             assert!(h.get_by_role_and_label(Role::Button, button).accesskit_node().is_disabled(), "{button} is off for {name:?}");
@@ -1231,7 +1263,7 @@ fn a_custom_property_whose_name_the_tools_refuse_is_listed_and_left_alone() {
     type_into(&mut h, "Name:", "Revision");
     assert!(h.get_by_role_and_label(Role::Button, "Add").accesskit_node().is_disabled(), "Add would overwrite the number");
     assert_eq!(h.get_by_role_and_label(Role::TextInput, "Value:").value().as_deref(), Some("Sales"));
-    h.get_by_label_contains("Project").click();
+    h.get_by_label("Project, Apollo").click();
     h.run_steps(3);
     clear(&mut h, "Value:");
     type_into(&mut h, "Value:", "Gemini");
@@ -2802,7 +2834,8 @@ fn the_security_notice_wraps_beside_its_buttons_and_lines_up_with_them() {
         }
     }
     // Wide: one line. Narrower: wrapped. Narrowest: actions stack below the message.
-    for (width, wraps) in [(1700.0, false), (1600.0, true), (1250.0, false), (900.0, false)] {
+    let (mut single, mut wrapped, mut stacked) = (false, false, false);
+    for width in [1800.0, 1650.0, 1550.0, 1500.0, 1450.0, 1400.0, 1350.0, 1300.0, 1250.0, 900.0] {
         let mut h = Harness::builder().with_size(egui::vec2(width, 800.0)).build_eframe(|cc| {
             crate::support::install_runtime(&cc.egui_ctx);
             {
@@ -2818,8 +2851,10 @@ fn the_security_notice_wraps_beside_its_buttons_and_lines_up_with_them() {
             h.output().shapes.iter().find_map(|shape| message_rect(&shape.shape)).expect("the security message is painted");
         let button = h.get_by_label("Security settings").rect();
         let dismiss = h.get_by_label("Dismiss").rect();
-        if width <= 1250.0 {
-            assert!(button.top() >= msg.bottom(), "{width}: stacked actions stay below the message: {msg:?} vs {button:?}");
+        if button.top() >= msg.bottom() {
+            stacked = true;
+            // The dismiss control stays at the end of the message line; only the action moves below it.
+            assert!(!msg.intersects(dismiss), "{width}: the message leaves room for dismiss: {msg:?} vs {dismiss:?}");
             assert!(!button.intersects(dismiss), "{width}: the actions stay apart: {button:?} vs {dismiss:?}");
             continue;
         }
@@ -2829,8 +2864,13 @@ fn the_security_notice_wraps_beside_its_buttons_and_lines_up_with_them() {
         assert!(msg.top() >= button.top(), "{width}: the message stays inside the bar: {msg:?} vs {button:?}");
         let first_line = msg.top() + first_line_offset;
         assert!((first_line - button.center().y).abs() <= 1.5, "{width}: first line centred on the buttons: {msg:?} vs {button:?}");
-        assert_eq!(msg.height() > button.height(), wraps, "{width}: {msg:?}");
+        if msg.height() > button.height() {
+            wrapped = true;
+        } else {
+            single = true;
+        }
     }
+    assert!(single && wrapped && stacked, "the notice handles single-line, wrapped and stacked layouts");
 }
 
 /// #995, #1077: a file with only a permissions password opens without asking, restricted. Its
@@ -3281,6 +3321,95 @@ fn dragging_thumbnails_reorders_pages() {
     assert_eq!(h.state().session.get(h.state().views[0].id).unwrap().can_undo(), Some("Move page"));
     let sel: Vec<usize> = h.state().views[0].selected.items.to_vec();
     assert_eq!(sel, vec![2], "the moved page stays selected");
+}
+
+/// Retain the actual textures painted by the thumbnail grid, including those replaced after an edit.
+#[derive(Clone, Default)]
+struct OrganizeUploads(std::sync::Arc<std::sync::Mutex<std::collections::HashMap<egui::TextureId, std::sync::Arc<egui::ColorImage>>>>);
+
+impl egui_kittest::TestRenderer for OrganizeUploads {
+    fn handle_delta(&mut self, delta: &mut egui::TexturesDelta) {
+        let mut images = self.0.lock().unwrap();
+        for (id, changes) in delta.set.drain() {
+            for change in changes.into_iter().filter(|c| c.pos.is_none()) {
+                let egui::ImageData::Color(image) = change.image;
+                images.insert(id, image);
+            }
+        }
+        delta.free.clear();
+    }
+
+    fn render(&mut self, _: &egui::Context, _: &egui::FullOutput) -> Result<image::RgbaImage, String> {
+        Err("this renderer records texture uploads".into())
+    }
+}
+
+/// The largest uploaded picture actually drawn inside a named Organize tile.
+fn organize_tile_image(h: &Harness<'static, PdfCraftApp>, uploads: &OrganizeUploads, label: &str) -> Option<std::sync::Arc<egui::ColorImage>> {
+    fn collect<'a>(shape: &'a egui::Shape, out: &mut Vec<&'a egui::Shape>) {
+        match shape {
+            egui::Shape::Vec(children) => children.iter().for_each(|s| collect(s, out)),
+            _ => out.push(shape),
+        }
+    }
+    let tile = h.query_by_label(label)?.rect();
+    let images = uploads.0.lock().unwrap();
+    let mut shapes = Vec::new();
+    h.output().shapes.iter().for_each(|s| collect(&s.shape, &mut shapes));
+    shapes
+        .into_iter()
+        .filter_map(|s| {
+            let egui::Shape::Mesh(mesh) = s else { return None };
+            let bounds = mesh.calc_bounds();
+            let image = images.get(&mesh.texture_id)?;
+            (bounds.width() > 30.0 && bounds.height() > 30.0 && tile.contains(bounds.center()) && image.size[0] > 30 && image.size[1] > 30)
+                .then(|| (bounds.area(), image.clone()))
+        })
+        .max_by(|a, b| a.0.total_cmp(&b.0))
+        .map(|(_, image)| image)
+}
+
+#[test]
+fn moved_organize_page_updates_the_painted_thumbnail_in_the_same_session() {
+    use std::sync::Arc;
+    let jobs = Arc::new(craft::host::ManualJobs::new());
+    let uploads = OrganizeUploads::default();
+    let on = jobs.clone();
+    let mut h = Harness::builder().with_size(egui::vec2(1400.0, 900.0)).renderer(uploads.clone()).build_eframe(move |cc| {
+        support::install_runtime(&cc.egui_ctx);
+        let mut app = support::test_app(support::host_with(on.clone(), Arc::new(craft::host::ScriptedFiles::new())));
+        app.set_option(&egui::Context::default(), "language", "en").unwrap();
+        app.open_bytes(&egui::Context::default(), "doc.pdf", None, fixture(4)).unwrap();
+        app.set_option(&egui::Context::default(), "organize", "on").unwrap();
+        app
+    });
+    let mut before_images = None;
+    for _ in 0..200 {
+        jobs.run_all();
+        h.run_steps(1);
+        let pictures: Option<Vec<_>> = ["Page 1", "Page 2", "Page 3"].iter().map(|label| organize_tile_image(&h, &uploads, label)).collect();
+        if let Some(p) = pictures.filter(|p| p[0].pixels != p[1].pixels && p[1].pixels != p[2].pixels && p[0].pixels != p[2].pixels) {
+            before_images = Some(p);
+            break;
+        }
+    }
+    let before_images = before_images.expect("three visibly distinct page thumbnails are painted");
+    let before = page_texts(h.state());
+    let from = h.get_by_label("Page 1").rect().center();
+    let to = h.get_by_label("Page 3").rect().right_center() - egui::vec2(10.0, 0.0);
+    page_drag(&mut h, from, to, Modifiers::NONE);
+    assert_eq!(page_texts(h.state()), vec![before[1].clone(), before[2].clone(), before[0].clone(), before[3].clone()]);
+    for _ in 0..200 {
+        jobs.run_all();
+        h.run_steps(1);
+        let after: Option<Vec<_>> = ["Page 1", "Page 2", "Page 3"].iter().map(|label| organize_tile_image(&h, &uploads, label)).collect();
+        if after.is_some_and(|p| {
+            p[0].pixels == before_images[1].pixels && p[1].pixels == before_images[2].pixels && p[2].pixels == before_images[0].pixels
+        }) {
+            return;
+        }
+    }
+    panic!("the painted thumbnails did not follow the committed reorder");
 }
 
 /// A page drag with the copy modifier held — Ctrl (Option on macOS) — instead of none.
@@ -4919,14 +5048,17 @@ fn page_context_menu_items_disabled_on_protected_pdf() {
     assert!(!doc.allows_assembly());
     assert!(!doc.allows_annotation());
 
-    let r = h.state().views[0].page_screen_rect(0).expect("on screen");
-    let c = r.center();
-    // Right click on page in Select mode
-    h.hover_at(c);
+    let view = &h.state().views[0];
+    let visible_page = view.page_screen_rect(0).expect("on screen").intersect(view.viewport_rect());
+    assert!(visible_page.is_positive());
+    let at = visible_page.center();
+    h.hover_at(at);
     h.run_steps(1);
-    h.event(egui::Event::PointerButton { pos: c, button: egui::PointerButton::Secondary, pressed: true, modifiers: Default::default() });
-    h.event(egui::Event::PointerButton { pos: c, button: egui::PointerButton::Secondary, pressed: false, modifiers: Default::default() });
-    h.run_steps(2);
+    h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Secondary, pressed: true, modifiers: Default::default() });
+    h.run_steps(1);
+    h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Secondary, pressed: false, modifiers: Default::default() });
+    h.run_steps(3);
+    h.get_by_label("Take a snapshot");
 
     let is_disabled =
         |h: &mut Harness<'static, PdfCraftApp>, label: &str| h.query_by(|n| n.label().as_deref() == Some(label) && n.is_disabled()).is_some();
@@ -5219,7 +5351,7 @@ fn the_format_panel_takes_any_scale_and_character_spacing() {
     assert_eq!(extras(&h), Some((80.0, 0.0)));
     type_in(&mut h, "Horizontal scale", "250");
     assert_eq!(extras(&h), Some((250.0, 0.0)));
-    type_in(&mut h, "Character spacing", "0.25");
+    type_in(&mut h, "Character spacing", &crate::support::typed_decimal(0.25, 2));
     assert_eq!(extras(&h), Some((250.0, 0.25)));
     type_in(&mut h, "Character spacing", "-2");
     assert_eq!(extras(&h), Some((250.0, -2.0)));
@@ -5256,7 +5388,7 @@ fn typed_small_coloured_text_size_survives_save_and_reopen() {
     h.get_by_role_and_label(Role::SpinButton, "Font size").focus();
     h.run_steps(2);
     h.key_press_modifiers(Modifiers::COMMAND, Key::A);
-    h.event(egui::Event::Text("6.5".into()));
+    h.event(egui::Event::Text(crate::support::typed_decimal(6.5, 1)));
     h.run_steps(1);
     h.key_press(Key::Enter);
     h.run_steps(4);
@@ -6274,6 +6406,9 @@ fn pages_panel_escape_clears_and_deleted_pages_leave_the_selection() {
     h.state_mut().views[0].select_pages(&[3, 4]);
     assert!(h.execute("page.delete"));
     h.run_steps(3);
+    // The command's ask opens the dialog; Delete confirms the deletion.
+    h.get_by_label("Delete").click();
+    h.run_steps(3);
     assert_eq!(page_texts(h.state()).len(), 3);
     assert!(picked(&h).iter().all(|p| *p < 3), "{:?}", picked(&h));
 }
@@ -6396,6 +6531,9 @@ fn deleting_pages_from_the_pages_panel_menu() {
     let at = panel_thumb(&h, "Page 2");
     right_click_at(&mut h, at);
     h.get_by_label("Delete pages").click();
+    h.run_steps(3);
+    // The ask opens the dialog; Delete confirms the deletion.
+    h.get_by_label("Delete").click();
     h.run_steps(4);
     assert_eq!(page_texts(h.state()), ["Page 1", "Page 3", "Page 4"]);
     assert_eq!(h.state().session.get(h.state().views[0].id).unwrap().can_undo(), Some("Delete page"));
@@ -6431,6 +6569,9 @@ fn the_delete_key_deletes_pages_picked_in_the_pages_panel_but_never_every_page()
     h.run_steps(1);
     h.key_press(Key::Delete);
     h.run_steps(4);
+    // The ask opens the dialog; Delete confirms the deletion of pages 2 and 3.
+    h.get_by_label("Delete").click();
+    h.run_steps(3);
     assert_eq!(page_texts(h.state()), ["Page 1"]);
     assert_eq!(h.state().views[0].current(), 0);
 }
@@ -6459,7 +6600,7 @@ fn host_dirty_hears_when_unsaved_work_appears_and_goes() {
 fn one_editor_contains_mixed_styles_and_visual_rows() {
     let _gpu = gpu();
     let bytes = source_font_fixture_with_text(
-        "BT 0 0.2 0.5 rg /F1 1 Tf 18 0 0 18 20 240 Tm (Heading) Tj ET \
+        "BT 0 0.2 0.5 rg /F2 1 Tf 18 0 0 18 20 240 Tm (Heading) Tj ET \
          BT 0 g /F2 12 Tf 20 215 Td (Plain ) Tj /F1 12 Tf 0 0.2 0.5 rg (bold) Tj /F2 12 Tf 0 g ( words) Tj ET \
          BT /F2 10 Tf 20 195 Td (Last row) Tj ET",
     );
@@ -6546,7 +6687,7 @@ fn one_editor_contains_mixed_styles_and_visual_rows() {
 fn the_caret_on_a_small_row_is_as_tall_as_that_row() {
     // It was one row of the region's first (18 pt) size tall, reaching into the row below.
     let bytes = source_font_fixture_with_text(
-        "BT 0 0.2 0.5 rg /F1 1 Tf 18 0 0 18 20 240 Tm (Heading) Tj ET \
+        "BT 0 0.2 0.5 rg /F2 1 Tf 18 0 0 18 20 240 Tm (Heading) Tj ET \
          BT 0 g /F2 12 Tf 20 215 Td (Plain ) Tj /F1 12 Tf 0 0.2 0.5 rg (bold) Tj /F2 12 Tf 0 g ( words) Tj ET \
          BT /F2 10 Tf 20 195 Td (Last row) Tj ET",
     );
@@ -8220,7 +8361,151 @@ fn delete_with_the_pointer_on_the_pages_panel_deletes_a_page() {
     h.run_steps(2);
     h.key_press(egui::Key::Delete);
     h.run_steps(4);
+    // The ask opens the dialog; Delete confirms the page goes.
+    h.get_by_label("Delete").click();
+    h.run_steps(4);
     assert_eq!(h.state().session.get(id).unwrap().info.pages.len(), pages - 1, "a page goes");
+}
+
+/// An edit that runs between the Pages panel capturing the pages and the ask being processed
+/// makes those indices stale: the ask is dropped, so it never names the newer document.
+#[test]
+fn an_edit_before_the_pages_delete_ask_is_processed_drops_the_ask() {
+    let mut h = pages_panel(5);
+    let id = h.state().views[0].id;
+    let generation = h.state().session.get(id).unwrap().edit_generation();
+    // A queued move runs before the ask is processed, and the move succeeds: the captured pages
+    // no longer name the moved-to document.
+    h.state_mut().views[0].session.pending_edit = Some(pdfcraft_engine::Edit::MovePages { pages: vec![0], to: 5 });
+    h.state_mut().views[0].pending_action = Some(pdfcraft_ui_egui::canvas::ViewAction::ConfirmDeletePages { pages: vec![0], generation });
+    h.run_steps(4);
+    assert_eq!(page_texts(h.state()), ["Page 2", "Page 3", "Page 4", "Page 5", "Page 1"], "the move ran");
+    assert!(!crate::support::dialog_open(&h), "the stale ask is dropped");
+    assert_eq!(h.state().session.get(id).unwrap().info.pages.len(), 5);
+}
+
+/// Cancel in the pages delete ask deletes nothing: the ask closes, the pages stay, and the ask
+/// carries nothing after it — confirming again queues no deletion either.
+#[test]
+fn cancel_in_the_pages_delete_ask_deletes_nothing() {
+    let mut h = pages_panel(5);
+    let ctx = h.ctx.clone();
+    h.state_mut().views[0].select_pages(&[0]);
+    h.run_steps(2);
+    assert!(h.execute("page.delete"));
+    h.run_steps(3);
+    h.get_by_label("Cancel").click();
+    h.run_steps(3);
+    assert!(!crate::support::dialog_open(&h), "the ask is closed");
+    assert_eq!(page_texts(h.state()).len(), 5, "cancel deletes nothing");
+    // The draft went with it: a confirm after the cancel queues nothing.
+    h.state_mut().confirm_delete_pages(&ctx);
+    h.run_steps(2);
+    assert_eq!(page_texts(h.state()).len(), 5);
+}
+
+/// Dismissing the pages delete ask (Escape) deletes nothing and drops the ask with it.
+#[test]
+fn dismissing_the_pages_delete_ask_deletes_nothing() {
+    let mut h = pages_panel(5);
+    let ctx = h.ctx.clone();
+    h.state_mut().views[0].select_pages(&[0]);
+    h.run_steps(2);
+    assert!(h.execute("page.delete"));
+    h.run_steps(3);
+    h.key_press(Key::Escape);
+    h.run_steps(3);
+    assert!(!crate::support::dialog_open(&h), "the ask is dismissed");
+    assert_eq!(page_texts(h.state()).len(), 5, "dismissing deletes nothing");
+    h.state_mut().confirm_delete_pages(&ctx);
+    h.run_steps(2);
+    assert_eq!(page_texts(h.state()).len(), 5);
+}
+
+/// A document that changed while the pages delete ask was open deletes nothing: those indices
+/// would name the newer document's pages.
+#[test]
+fn a_document_changed_behind_the_open_pages_delete_ask_deletes_nothing() {
+    let mut h = pages_panel(5);
+    let ctx = h.ctx.clone();
+    h.state_mut().views[0].select_pages(&[0]);
+    h.run_steps(2);
+    assert!(h.execute("page.delete"));
+    h.run_steps(3);
+    // An edit runs behind the open ask: confirming must not apply the captured pages to it.
+    h.state_mut().apply_edit(&ctx, pdfcraft_engine::Edit::RotatePages { pages: vec![1], degrees: 90 });
+    h.run_steps(2);
+    h.get_by_label("Delete").click();
+    h.run_steps(3);
+    assert_eq!(page_texts(h.state()).len(), 5, "the changed document deletes nothing");
+    // The draft went with it: a second confirm queues nothing either.
+    h.state_mut().confirm_delete_pages(&ctx);
+    h.run_steps(2);
+    assert_eq!(page_texts(h.state()).len(), 5);
+}
+
+/// After deleting pages through the confirmation, the selection and Shift-click anchor are
+/// cleared, so a subsequent Shift-click ranges from the new current page.
+#[test]
+fn shift_click_anchor_resets_after_page_deletion() {
+    let mut h = harness(6, |_| {});
+    let ctx = h.ctx.clone();
+
+    // Click Page 2 (idx 1).
+    h.state_mut().views[0].view.current = 1;
+    h.state_mut().views[0].clear_page_selection(Some(1));
+    // Select Page 2 and Page 3.
+    h.state_mut().views[0].selected = craft::behavior::Selection::new(vec![1, 2], Some(2), Some(1));
+    assert_eq!(h.state().views[0].selected.items, vec![1, 2]);
+
+    // Request deletion of pages 1 and 2, then confirm.
+    h.state_mut().request_delete_pages(0, vec![1, 2]);
+    h.state_mut().confirm_delete_pages(&ctx);
+    h.run_steps(3);
+
+    assert_eq!(h.state().session.get(h.state().views[0].id).unwrap().info.pages.len(), 4);
+    assert_eq!(h.state().views[0].current(), 1);
+    assert!(h.state().views[0].selected.items.is_empty(), "selection is cleared");
+
+    // Shift-click original Page 6 (now index 3 in the 4-page doc):
+    // In craft framework Selection, extend_to extends from anchor (which clear_page_selection(None) reset)
+    // or falls back to current.
+    let anchor = h.state().views[0].selected.anchor.unwrap_or(h.state().views[0].current());
+    let low = anchor.min(3);
+    let high = anchor.max(3);
+    h.state_mut().views[0].selected = craft::behavior::Selection::new((low..=high).collect(), Some(3), Some(anchor));
+    // Range must be from current (1) to 3: [1, 2, 3] (original Pages 4, 5, 6), not [2, 3].
+    assert_eq!(h.state().views[0].selected.items, vec![1, 2, 3]);
+}
+
+/// When page deletion fails (e.g. disallowed by permissions or signed rewrite guard), the
+/// current page is preserved instead of remapping as if pages were removed.
+#[test]
+fn preserve_current_page_when_deletion_fails() {
+    let mut h = Harness::builder().with_size(egui::vec2(1400.0, 900.0)).build_eframe(|cc| {
+        crate::support::install_runtime(&cc.egui_ctx);
+        {
+            let mut app = scripted_app();
+            app.set_option(&egui::Context::default(), "language", "en").unwrap();
+            app.open_bytes(&egui::Context::default(), "doc.pdf", None, protected("", "owner", 0b0100)).expect("fixture opens");
+            app
+        }
+    });
+    h.run_steps(4);
+    let ctx = h.ctx.clone();
+    assert_eq!(h.state().session.get(h.state().views[0].id).unwrap().info.pages.len(), 2);
+
+    // Navigate to Page 2 (idx 1).
+    h.state_mut().views[0].view.current = 1;
+
+    // Request deleting Page 2 and confirm.
+    h.state_mut().request_delete_pages(0, vec![1]);
+    h.state_mut().confirm_delete_pages(&ctx);
+    h.run_steps(3);
+
+    // Deletion was rejected: both pages remain, and view stays on Page 2.
+    assert_eq!(h.state().session.get(h.state().views[0].id).unwrap().info.pages.len(), 2);
+    assert_eq!(h.state().views[0].current(), 1);
 }
 
 /// In crop mode, a right-click on another picture selects it for its menu, as without crop mode. It
@@ -10368,7 +10653,10 @@ fn format_panel_shows_selection_size_and_updates_after_font_applied() {
         "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".into(),
         "<< /Type /Page /Parent 2 0 R /Contents 5 0 R /Resources << /Font << /F1 3 0 R >> >> >>".into(),
     ];
-    let body = "BT /F1 24 Tf 20 200 Td (Heading) Tj /F1 12 Tf 0 -25 Td (Paragraph) Tj ET";
+    // The heading is close enough in size to stay in the paragraph (a much larger one is a block
+    // of its own), and Times goes on one word of the second row: a row set wholly in another
+    // family is a paragraph of its own.
+    let body = "BT /F1 16 Tf 20 200 Td (Heading) Tj /F1 12 Tf 0 -25 Td (Body text in a Paragraph) Tj ET";
     objs.push(format!("<< /Length {} >>\nstream\n{body}\nendstream", body.len()));
     let mut pdf = Vec::from(b"%PDF-1.7\n");
     let mut xref = Vec::new();

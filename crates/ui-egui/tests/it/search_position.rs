@@ -5,6 +5,7 @@
 
 use crate::support::AppHarness as _;
 use egui_kittest::Harness;
+use egui_kittest::kittest::Queryable as _;
 use pdfcraft_ui_egui::PdfCraftApp;
 use pdfcraft_ui_egui::canvas::{Fit, PageDisplay};
 
@@ -374,4 +375,35 @@ fn a_scroll_by_hand_after_a_step_lets_the_match_go() {
         "the zoom went back to the old match at {centre:?} (window centre {:?})",
         v.viewport_rect().center()
     );
+}
+
+/// Clicking the find bar's Next and Previous arrows steps through the matches, as Enter does: the
+/// arrows were once dead to the pointer and only Enter moved to the next match.
+#[test]
+fn clicking_the_find_bar_arrows_steps_through_the_matches() {
+    let mut h = harness();
+    let current = |h: &Harness<'static, PdfCraftApp>| h.state().views[0].find.as_ref().unwrap().matches.current();
+    let before = current(&h);
+    let arrow = |h: &Harness<'static, PdfCraftApp>, label: &str| {
+        h.get_by(|n| !n.is_hidden() && n.role() == egui::accesskit::Role::Button && n.label().as_deref().is_some_and(|l| l.starts_with(label)))
+            .rect()
+            .center()
+    };
+    let next = arrow(&h, "Find Next");
+    h.hover_at(next);
+    h.run_steps(2);
+    h.event(egui::Event::PointerButton { pos: next, button: egui::PointerButton::Primary, pressed: true, modifiers: Default::default() });
+    h.run_steps(1);
+    h.event(egui::Event::PointerButton { pos: next, button: egui::PointerButton::Primary, pressed: false, modifiers: Default::default() });
+    h.run_steps(4);
+    let after_next = current(&h);
+    assert_ne!(after_next, before, "a click on Find Next moves to another match");
+    let previous = arrow(&h, "Find Previous");
+    h.hover_at(previous);
+    h.run_steps(2);
+    h.event(egui::Event::PointerButton { pos: previous, button: egui::PointerButton::Primary, pressed: true, modifiers: Default::default() });
+    h.run_steps(1);
+    h.event(egui::Event::PointerButton { pos: previous, button: egui::PointerButton::Primary, pressed: false, modifiers: Default::default() });
+    h.run_steps(4);
+    assert_eq!(current(&h), before, "a click on Find Previous moves back");
 }

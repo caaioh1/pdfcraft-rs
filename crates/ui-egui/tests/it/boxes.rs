@@ -1,5 +1,6 @@
 //! Edit a PDF ▸ Edit text & images: right-click a drawn box (a shaded, framed note) to delete it,
 //! with or without the text inside. Synthetic artwork and standard-font text only.
+use crate::support::AppHarness as _;
 use egui::Pos2;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
@@ -36,15 +37,18 @@ fn fixture() -> Vec<u8> {
 }
 
 fn harness() -> Harness<'static, PdfCraftApp> {
-    let mut h = Harness::builder().with_size(egui::vec2(1400.0, 900.0)).build_eframe(move |_cc| {
-        let mut app = PdfCraftApp::new();
+    let mut h = Harness::builder().with_size(egui::vec2(1400.0, 900.0)).with_step_dt(0.25).build_eframe(move |cc| {
+        crate::support::install_runtime(&cc.egui_ctx);
+        let ctx = egui::Context::default();
+        let mut app = crate::control::new_app();
         app.session = pdfcraft_engine::Session::new().with_clock(|| 1_700_000_000);
-        app.set_option("language", "en").unwrap();
-        app.open_bytes("note.pdf", None, fixture()).unwrap();
-        app.set_option("zoom", "100").unwrap();
-        assert!(app.execute("edit.edit_text"));
+        app.set_option(&ctx, "language", "en").unwrap();
+        app.open_bytes(&ctx, "note.pdf", None, fixture()).unwrap();
+        app.set_option(&ctx, "zoom", "100").unwrap();
         app
     });
+    h.run_steps(2);
+    assert!(h.execute("edit.edit_text"));
     for _ in 0..60 {
         h.run_steps(2);
         if !h.state().render_pending() {
