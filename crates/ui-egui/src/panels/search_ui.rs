@@ -112,11 +112,13 @@ pub(crate) fn show(app: &mut PdfCraftApp, ui: &mut egui::Ui) -> PanelResult {
     }
     let at = rows.iter().cloned().enumerate().map(|(i, h)| (h, i)).collect();
     let results = Results { rows, at };
-    let current = find.matches.current().map(|i| Selection::single(Hit::Match(i))).unwrap_or_default();
     let flat = |s: String| s.split_whitespace().collect::<Vec<_>>().join(" ");
     let out = List::<Hit>::new(tl!("Search results").to_string())
         .select(SelectMode::Single)
-        .selection(Bind::given(current))
+        // The selection stays empty and the current match is only marked, so a click on the
+        // current result is still a change and goes back to it once the reader scrolled away.
+        .selection(Bind::given(Selection::default()))
+        .current(find.matches.current().map(Hit::Match))
         .natural_height(true)
         .show_items(ui, &results, &mut |key, _| match key {
             Hit::Page(p) => ListRow::new(crate::i18n::fmt(tl!("Page {label}"), &[("label", &(p + 1).to_string())])).section_heading(),

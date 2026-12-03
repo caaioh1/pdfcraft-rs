@@ -604,7 +604,7 @@ fn the_rail_zoom_field_sets_a_typed_zoom() {
     };
     type_zoom(&mut h, "150", Key::Enter);
     assert_eq!((h.state().views[0].fit(), h.state().views[0].zoom()), (Fit::None, 1.5));
-    type_zoom(&mut h, "62.5 %", Key::Enter);
+    type_zoom(&mut h, &format!("{} %", crate::support::typed_decimal(62.5, 1)), Key::Enter);
     assert_eq!(h.state().views[0].zoom(), 0.625);
     for (typed, key) in [("abc", Key::Enter), ("0", Key::Enter), ("300", Key::Escape)] {
         type_zoom(&mut h, typed, key);
@@ -2237,6 +2237,9 @@ fn the_pages_panel_tools_act_on_the_selected_pages() {
     h.state_mut().views[0].select_pages(&[0]);
     h.run_steps(2);
     tool(&mut h, "page.delete");
+    // The panel's ask opens the dialog; Delete confirms the deletion.
+    h.get_by_label("Delete").click();
+    h.run_steps(3);
     assert_eq!(h.state().session.get(id).unwrap().info.pages.len(), 2, "page 1 deleted");
     tool(&mut h, "page.insert_blank");
     assert_eq!(h.state().session.get(id).unwrap().info.pages.len(), 3);

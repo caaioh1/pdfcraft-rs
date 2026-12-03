@@ -18,14 +18,15 @@ const MAX_VISITED: usize = 4096;
 
 impl Session {
     /// The print-ready PDF for a job that goes to the system's print spooler (not one that is
-    /// saved): [`Session::print_pdf`], with the pages drawn as pictures where the platform's
+    /// saved): [`Session::print_pdf_marked`], with the pages drawn as pictures where the platform's
     /// renderer cannot draw them (a page with a Type 3 font on Windows).
-    pub fn print_pdf_for_spooler(&self, id: DocId, settings: &print::Settings) -> Result<Vec<u8>, EditError> {
-        if cfg!(windows) && settings.raster.is_none() && self.pages_use_type3(id, &settings.pages) {
+    pub fn print_pdf_for_spooler(&self, id: DocId, settings: &print::Settings, marks: Option<&crate::PrinterMarks>) -> Result<Vec<u8>, EditError> {
+        // Printer marks cannot go with pictures, so a job with marks prints as it is.
+        if cfg!(windows) && marks.is_none() && settings.raster.is_none() && self.pages_use_type3(id, &settings.pages) {
             let raster = print::Raster { dpi: TYPE3_FALLBACK_DPI, grayscale: false, colour: None };
             return self.print_pdf(id, &print::Settings { raster: Some(raster), ..settings.clone() });
         }
-        self.print_pdf(id, settings)
+        self.print_pdf_marked(id, settings, marks)
     }
 
     /// Whether any of `pages` (0-based) draws with a Type 3 font. `false` when the document
