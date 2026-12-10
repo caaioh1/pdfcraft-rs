@@ -118,7 +118,8 @@ jobs:
     needs: version
     # The arm64 runners are often out of capacity for hours; the Intel ones build both slices just as well.
     runs-on: macos-15-intel
-    timeout-minutes: 120
+    # Two slices on an Intel runner took over two hours; hosted jobs may run six.
+    timeout-minutes: 340
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
