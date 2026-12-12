@@ -59,9 +59,10 @@ fn harness_clip(
             app
         }
     });
-    // Password submission unlocks the document on a worker before its text layer can arrive.
+    // Wait for the text layer itself (#1277), not for a fixed second. An encrypted document opens
+    // in the background after `setup` submits its password, so its view may not exist yet.
     crate::support::wait_until(&mut h, "the page's text layer", |app| {
-        app.views.first().is_some_and(|view| view.glyph_screen_pos(0, 5).is_some() && !view.render_pending())
+        app.views.first().is_some_and(|view| view.glyph_screen_pos(0, 5).is_some()) && !app.render_pending()
     });
     let at = h.state().views[0].glyph_screen_pos(0, 5).expect("text layer loaded");
     h.hover_at(at);

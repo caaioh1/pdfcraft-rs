@@ -1039,13 +1039,14 @@ mod tests {
         assert_eq!(item(&app).font_resource, None);
         assert_eq!(item(&app).family, FontFamily::Times);
 
-        // Greek is drawn with bundled Inter on the default path; picking a document font still applies it.
+        // Greek text on an open draft is drawn with bundled Inter by default (#9016), so it is not blocked; picking a document font
+        // still applies it.
         let mut draft = open_draft(&mut app);
         draft.text = "γραφή φ".into();
         app.views[0].session.content.draft = Some(draft.clone());
-        assert_eq!(app.views[0].session.content.blocked(), None, "the default font draws Greek with bundled Inter");
+        assert_eq!(app.views[0].session.content.blocked(), None, "the default font draws Greek phi with bundled Inter");
         apply(&ctx, &mut app, 0, Target::Draft(Box::new(draft)), &pick);
-        assert_eq!(app.views[0].session.content.blocked(), None);
+        assert_eq!(app.views[0].session.content.blocked(), None, "custom font keeps Greek phi unblocked");
         assert_eq!(item(&app).text, "γραφή φ");
         assert_eq!(item(&app).font_resource.as_deref(), Some(font.resource.as_str()));
 

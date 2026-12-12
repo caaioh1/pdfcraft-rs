@@ -120,6 +120,31 @@ fn f4_toggles_the_side_panel_and_shift_f4_the_tools_panel() {
     h.get_by_label("Expand all tools");
 }
 
+/// The Open… button on the tab strip names the command by its `@id` row, in the interface
+/// language (the way the menus do), not by the English command label (#8960).
+#[test]
+fn the_open_button_on_the_tab_strip_is_in_the_interface_language() {
+    if crate::support::skip_without_catalogs("the_open_button_on_the_tab_strip_is_in_the_interface_language") {
+        return;
+    }
+    let de = pdfcraft_ui_egui::i18n::Lang::from_code("de").unwrap();
+    let expected = {
+        pdfcraft_ui_egui::i18n::set_current(de);
+        let expected = pdfcraft_ui_egui::i18n::menu_label("file.open", "Open…");
+        pdfcraft_ui_egui::i18n::set_current(pdfcraft_ui_egui::i18n::Lang::EN);
+        expected
+    };
+    if expected == "Open…" {
+        eprintln!("skipping: German has no @id row for file.open");
+        return;
+    }
+    let mut h = harness(|_| {});
+    h.set_option("language", "de").unwrap();
+    h.run_steps(2);
+    assert!(h.query_by_label(&expected).is_some(), "the Open… button is in the interface language: {expected:?}");
+    assert!(h.query_by_label("Open…").is_none(), "the Open… button is not in English when the translation exists");
+}
+
 /// Clicks the mode bar's tab for a workspace.
 fn click_mode_tab(h: &mut Harness<'static, PdfCraftApp>, label: &str) {
     h.get_all_by_role_and_label(Role::Tab, label).find(|n| n.rect().bottom() < 120.0).expect("a mode tab").click();
@@ -137,14 +162,14 @@ fn the_current_mode_tab_reopens_its_closed_tool_panel() {
     click_mode_tab(&mut h, "All tools");
     h.get_by_label("Expand all tools");
     click_mode_tab(&mut h, "Edit");
-    h.get_by_role_and_label(Role::Button, "Close Edit a PDF").click();
+    h.get_by_label("Close Edit a PDF").click();
     h.run_steps(4);
     assert!(!h.state().left_open(), "the × closes the Edit a PDF panel");
     click_mode_tab(&mut h, "Edit");
     assert!(h.state().left_open(), "the Edit tab opens the closed panel again");
-    h.get_by_role_and_label(Role::Button, "Close Edit a PDF");
+    h.get_by_label("Close Edit a PDF");
     click_mode_tab(&mut h, "Edit");
-    h.get_by_role_and_label(Role::Button, "Close Edit a PDF");
+    h.get_by_label("Close Edit a PDF");
 }
 
 #[test]

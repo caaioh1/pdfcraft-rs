@@ -35,7 +35,8 @@ fn main() {
                         pending_bytes: usize::try_from(host::MAX_OPEN_BYTES).unwrap_or(usize::MAX),
                         ..craft::platform::browser_files::PickLimits::DEFAULT
                     };
-                    let files = craft::platform::browser_files::BrowserFiles::new(move || wake.wake())
+                    let file_wake = wake.clone();
+                    let files = craft::platform::browser_files::BrowserFiles::new(move || file_wake.wake())
                         .limits(limits)
                         .page_saves(craft_web_host::files::page_save);
                     let app_host = craft::host::Host::builder(pdfcraft_ui_egui::APP_INFO)
@@ -48,8 +49,17 @@ fn main() {
                         // JavaScript reports minutes west of UTC; the session uses seconds east.
                         || (-js_sys::Date::new_0().get_timezone_offset() * 60.0) as i64,
                     );
+                    // What the About window's Copy button reports (packaging/web/package.sh exports both).
+                    app.build_commit = option_env!("PDFCRAFT_BUILD_SHA").map(str::to_owned);
+                    app.build_date = option_env!("PDFCRAFT_BUILD_DATE").map(str::to_owned);
+                    // The web host always draws with eframe's WebGL (glow) renderer.
+                    app.renderer = Some("WebGL (glow)".to_owned());
                     app.apply_settings(&settings.get());
                     app.attach_settings(settings);
+                    // `?embedded`: hide external community links when framed without `allow-popups` (#2490).
+                    if query_flag("embedded") {
+                        app.embedded = true;
+                    }
                     // `?file=<url>` opens a PDF from a URL (same-origin or CORS-enabled).
                     if let Some(url) = query_param("file") {
                         let opens = opens.clone();
@@ -96,7 +106,7 @@ fn main() {
                     if query_param("control").is_some() {
                         let (requests, receiver) = std::sync::mpsc::channel();
                         app.attach_control(craft::automation::ControlChannel::new(receiver));
-                        api::install(requests);
+                        api::install(requests, wake);
                     }
                     Ok(Box::new(app))
                 }),
@@ -137,6 +147,13 @@ fn install_runtime(cc: &eframe::CreationContext<'_>, lang: pdfcraft_ui_egui::i18
 fn query_param(key: &str) -> Option<String> {
     let search = web_sys::window()?.location().search().ok()?;
     web_sys::UrlSearchParams::new_with_str(&search).ok()?.get(key)
+}
+
+#[cfg(target_arch = "wasm32")]
+fn query_flag(key: &str) -> bool {
+    let Some(search) = web_sys::window().and_then(|w| w.location().search().ok()) else { return false };
+    let Ok(params) = web_sys::UrlSearchParams::new_with_str(&search) else { return false };
+    params.has(key) && params.get(key).as_deref() != Some("0") && params.get(key).as_deref() != Some("false")
 }
 
 #[cfg(target_arch = "wasm32")]

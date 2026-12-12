@@ -81,10 +81,12 @@ pub struct Behavior {
     pub default_page_gaps: Option<bool>,
     /// Full screen fills the screen with one page at a time (off keeps the page display).
     pub full_screen_fill: Option<bool>,
-    /// Esc leaves full screen (off leaves it to ⌘L / Ctrl+L only).
+    /// Esc leaves full screen (off leaves it to âŒ˜L / Ctrl+L only).
     pub full_screen_escape_exits: Option<bool>,
     pub units: Option<crate::units::Unit>,
+    pub show_page_boxes: Option<bool>,
     pub always_default_view: Option<bool>,
+    pub show_form_field_reminder: Option<bool>,
     pub highlight_fields: Option<bool>,
     pub comments_panel_closed: Option<bool>,
     pub right_panel_closed: Option<bool>,
@@ -191,6 +193,9 @@ pub struct Dock {
     /// JSON text: the dock workspace.
     pub dock: Option<String>,
     pub rail_side: Option<String>,
+    /// Whether the rail's view controls (page number, page stepping, zoom, page display) sit in a bar above the
+    /// document instead of in the rail.
+    pub rail_controls_top: Option<bool>,
 }
 
 impl Dock {
@@ -464,7 +469,7 @@ pub fn theme_from_name(name: &str) -> Option<ModeChoice> {
     }
 }
 
-/// A restored colour: an `[r, g, b]` array of finite numbers, each clamped to 0–1 (a hostile file
+/// A restored colour: an `[r, g, b]` array of finite numbers, each clamped to 0â€“1 (a hostile file
 /// must not hand the painter NaN or a huge value).
 pub(crate) fn rgb_triple(v: &Value) -> Option<[f64; 3]> {
     let a = v.as_array()?;
@@ -661,7 +666,9 @@ pub fn import_json(text: &str) -> (PdfCraftSettings, Vec<SectionError>) {
             full_screen_fill: r.bool("full_screen_fill"),
             full_screen_escape_exits: r.bool("full_screen_escape_exits"),
             units: r.typed("units"),
+            show_page_boxes: r.bool("show_page_boxes"),
             always_default_view: r.bool("always_default_view"),
+            show_form_field_reminder: r.bool("show_form_field_reminder"),
             highlight_fields: r.bool("highlight_fields"),
             comments_panel_closed: r.bool("comments_panel_closed"),
             right_panel_closed: r.bool("right_panel_closed"),
@@ -727,17 +734,19 @@ pub fn import_json(text: &str) -> (PdfCraftSettings, Vec<SectionError>) {
     let hotbar = Hotbar { tools: hotbar_tools };
 
     let dock = {
-        let r = Reader::new(&root, Dock::KEY, &mut errors);
+        let mut r = Reader::new(&root, Dock::KEY, &mut errors);
         let saved_side = r.text("rail_side").and_then(|t| serde_json::from_str::<String>(&t).ok());
+        let controls_top = r.bool("rail_controls_top");
         match r.text("dock") {
-            Some(workspace) => Dock { dock: Some(workspace), rail_side: saved_side },
+            Some(workspace) => Dock { dock: Some(workspace), rail_side: saved_side, rail_controls_top: controls_top },
             // Settings from before the dock keep their panels in `side_panels` or `docking`.
             None => match crate::side_panels::migrate(&Value::Object(root.clone())) {
                 Some(m) => Dock {
                     dock: serde_json::to_string(&m.workspace).ok(),
                     rail_side: serde_json::to_value(m.rail_side).ok().and_then(|v| v.as_str().map(str::to_string)),
+                    rail_controls_top: controls_top,
                 },
-                None => Dock { dock: None, rail_side: saved_side },
+                None => Dock { dock: None, rail_side: saved_side, rail_controls_top: controls_top },
             },
         }
     };

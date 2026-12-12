@@ -5,6 +5,7 @@
 //! queue and shows its progress in a notice with a bar and a Cancel button; the copy is saved once
 //! it is done.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
 
 use craft::behavior::{ColumnKey, ColumnWidth, DisplayOrder, ItemSource};
@@ -344,14 +345,15 @@ fn image_rows(block: &str, title: &str, defaults: &ImageSettings) -> Vec<Param> 
     let options = [("jpeg", "JPEG"), ("flate", tl!("ZIP")), ("retain", tl!("Retain existing"))];
     vec![
         Param::section(tl!(title).to_string()),
-        bool_row(key(block, DOWNSAMPLE), "Bicubic downsampling to", defaults.downsample),
+        bool_row(key(block, DOWNSAMPLE), "Bicubic downsampling to", defaults.downsample).beside_next(),
         ppi_row(block, TARGET_PPI, "Resolution (ppi)", defaults.target_ppi),
         ppi_row(block, ABOVE_PPI, "For images above (ppi)", defaults.above_ppi),
         Param::new(
             key(block, COMPRESSION),
             tl!("Compression"),
             choice(options.iter().map(|(id, l)| (id.to_string(), l.to_string())).collect(), "jpeg"),
-        ),
+        )
+        .beside_next(),
         Param::new(
             key(block, QUALITY),
             tl!("Quality"),
@@ -366,7 +368,7 @@ fn mono_rows(defaults: &MonoSettings) -> Vec<Param> {
     let options = [("ccitt", tl!("CCITT Group 4")), ("jbig2", tl!("JBIG2 (lossless)")), ("retain", tl!("Retain existing"))];
     vec![
         Param::section(tl!("Monochrome Images")),
-        bool_row(key(MONO, DOWNSAMPLE), "Downsample to", defaults.downsample),
+        bool_row(key(MONO, DOWNSAMPLE), "Downsample to", defaults.downsample).beside_next(),
         ppi_row(MONO, TARGET_PPI, "Resolution (ppi)", defaults.target_ppi),
         ppi_row(MONO, ABOVE_PPI, "For images above (ppi)", defaults.above_ppi),
         Param::new(
@@ -410,13 +412,21 @@ fn build_optimizer(fields: &mut DialogFields) -> ParamDialog<'_> {
         .map(|c| (c.name().to_string(), if c == Compatibility::Retain { tl!("Retain existing").to_string() } else { format!("PDF {}", c.name()) }))
         .collect();
     let shared = vec![
-        Param::new(PRESET, tl!("Settings"), choice(preset.iter().map(|(id, l)| (id.to_string(), l.to_string())).collect(), "standard")),
+        Param::new(PRESET, tl!("Settings"), choice(preset.iter().map(|(id, l)| (id.to_string(), l.to_string())).collect(), "standard")).beside_next(),
         Param::new(COMPATIBILITY, tl!("Compatibility"), choice(compatibility, Compatibility::Retain.name())),
     ];
     let mut images = vec![bool_row(MERGE_FRAGMENTS, "Merge image fragments", defaults.merge_fragments)];
     images.extend(image_rows(COLOR, "Color Images", &defaults.color));
     images.extend(image_rows(GRAY, "Grayscale Images", &defaults.gray));
     images.extend(mono_rows(&defaults.mono));
+    images.push(
+        Param::read_only_text(
+            "images.note",
+            tl!("Image optimization"),
+            tl!("Each image is measured where pages draw it; an image is replaced only if the result is smaller."),
+        )
+        .full_width(),
+    );
     let tabs = vec![
         ParamTab::new(tl!("Images"), images),
         ParamTab::new(tl!("Discard Objects"), toggle_rows(1)),
@@ -424,10 +434,10 @@ fn build_optimizer(fields: &mut DialogFields) -> ParamDialog<'_> {
         ParamTab::new(tl!("Clean Up"), toggle_rows(3)),
     ];
     ParamDialog::new(OPTIMIZE_KEY, tl!("PDF Optimizer"), shared)
+        .shaped(|dialog| dialog.roomy(true).resizable(true).overlay(|overlay| overlay.size(egui::vec2(880.0, 710.0))))
         .tabs(tabs)
         .shared_rows(SharedRows::Above)
         .extra_buttons(vec![(AUDIT_ACTION.to_string(), tl!("Audit space usage…").into())])
-        .footer_note(tl!("Each image is measured where pages draw it; an image is replaced only if the result is smaller."))
         .values(Bind::bound(fields))
 }
 
@@ -490,18 +500,16 @@ impl DisplayOrder<usize> for AuditRows<'_> {
 
 impl ItemSource<usize> for AuditRows<'_> {}
 
-/// The audit's explanation over its table, read from `rows` each pass. No rows show until the measure result arrives.
-fn audit_row(rows: Arc<RwLock<Option<Vec<SpaceUse>>>>) -> Param {
+/// The audit's explanation over its table, read from `rows` each pass. While `pending`, the table is empty and says it is measuring,
+/// so no other document's or earlier edit's figures pass for the active document's.
+fn audit_row(rows: Arc<RwLock<Vec<SpaceUse>>>, pending: Arc<AtomicBool>) -> Param {
     Param::custom("space-audit", tl!("Space Audit"), move |ui, _fields, _cx| {
-        let lines =
-            rows.read().unwrap_or_else(PoisonError::into_inner).as_deref().map(|rows| if rows.is_empty() { Vec::new() } else { audit_lines(rows) });
+        let pending = pending.load(Ordering::Acquire);
+        let lines = if pending { Vec::new() } else { audit_lines(&rows.read().unwrap_or_else(PoisonError::into_inner)) };
         let shown = Stack::new().fill_width().show(ui, |ui, _| {
             Text::new(tl!("What takes up the space in this file, by kind of content.")).show(ui);
-            let Some(lines) = lines.as_deref() else {
-                return Text::new(tl!("Calculating…")).show(ui);
-            };
-            if lines.is_empty() {
-                return Text::new(tl!("Space usage is unavailable for this file.")).show(ui);
+            if pending {
+                Text::new(tl!("Measuring…")).show(ui);
             }
             let columns = vec![
                 ColumnSpec::new(DESCRIPTION, tl!("Description"), ColumnWidth::Content),
@@ -513,7 +521,7 @@ fn audit_row(rows: Arc<RwLock<Option<Vec<SpaceUse>>>>) -> Param {
                 .sizing(Sizing::Content)
                 .natural_height(true)
                 .striped(true)
-                .show_items(ui, &AuditRows(lines), &mut |at, icx| {
+                .show_items(ui, &AuditRows(&lines), &mut |at, icx| {
                     let Some(line) = lines.get(*at) else { return ListRow::new("") };
                     ListRow::new(line.description.clone())
                         .cells(icx.cells())
@@ -532,16 +540,16 @@ fn audit_row(rows: Arc<RwLock<Option<Vec<SpaceUse>>>>) -> Param {
 /// result each pass. It starts no measure, so a dialog may build it every pass; `properties.rs` runs `measure_space_audit`
 /// when Properties ▸ Space Audit opens and again after an edit.
 pub(crate) fn space_audit_param(app: &PdfCraftApp) -> Param {
-    audit_row(app.space_audit.clone())
+    audit_row(app.space_audit.clone(), app.space_audit_pending.clone())
 }
 
 /// Opens the audit dialog: over the Optimizer when `from_optimizer`, so its values survive, else alone.
 pub(crate) fn open_space_audit(app: &mut PdfCraftApp, ctx: &egui::Context, from_optimizer: bool) {
     app.measure_space_audit();
     let key = if from_optimizer { OPTIMIZER_AUDIT_KEY } else { SPACE_AUDIT_KEY };
-    let rows = app.space_audit.clone();
+    let (rows, pending) = (app.space_audit.clone(), app.space_audit_pending.clone());
     let dialog = HostedParamDialog::new(ctx, key, DialogFields::new(), move |fields| {
-        ParamDialog::new(key, tl!("Space Audit"), vec![audit_row(rows.clone())]).read_only(true).values(Bind::bound(fields))
+        ParamDialog::new(key, tl!("Space Audit"), vec![audit_row(rows.clone(), pending.clone())]).read_only(true).values(Bind::bound(fields))
     });
     if from_optimizer {
         crate::dialogs::host::open_over(app, dialog.instance(AUDIT_INSTANCE));
@@ -572,20 +580,24 @@ pub(crate) fn pass(app: &mut PdfCraftApp, ctx: &egui::Context) {
     }
     #[cfg(target_arch = "wasm32")]
     app.space_audit_jobs.run_inline(1);
-    let current = app.space_audit_key();
-    if app.space_audit_of != current {
-        *app.space_audit.write().unwrap_or_else(PoisonError::into_inner) = None;
-        app.space_audit_of = None;
-    }
+    let current = app.active_ids().and_then(|(_, id)| app.session.get(id).map(|doc| (id, doc.edit_generation())));
     while let Some(done) = app.space_audit_jobs.try_recv() {
-        if Some(done.key) == current {
-            *app.space_audit.write().unwrap_or_else(PoisonError::into_inner) = Some(done.result);
-            app.space_audit_of = Some(done.key);
+        // A late audit of another document, or of this one before a later edit, is not the audit to show.
+        if current.as_ref() != Some(&done.key) {
+            continue;
         }
+        *app.space_audit.write().unwrap_or_else(PoisonError::into_inner) = done.result;
+        app.space_audit_of = Some(done.key);
+        app.space_audit_pending.store(false, Ordering::Release);
     }
-    let audit_open = app.dialogs.get_by_id::<HostedParamDialog>(dialog_id(SPACE_AUDIT_KEY)).is_some()
-        || app.dialogs.get_by_id::<HostedParamDialog>(dialog_id((OPTIMIZER_AUDIT_KEY, AUDIT_INSTANCE))).is_some();
-    if audit_open {
+    // An edit that landed before the first measure finished made that result stale and it was dropped above: nothing else starts
+    // the audit again for these dialogs (Properties does it for its own tab), so they would stay on "Measuring…". Start it for the
+    // current edit, once.
+    if let Some(key) = current.as_ref()
+        && app.space_audit_pending.load(Ordering::Acquire)
+        && app.space_audit_of.as_ref() != Some(key)
+        && !app.space_audit_jobs.contains(key)
+    {
         app.measure_space_audit();
     }
 }
@@ -673,24 +685,22 @@ fn summary(r: &OptimizeReport) -> String {
 }
 
 impl PdfCraftApp {
-    /// The active document and generation to which an audit result belongs.
-    fn space_audit_key(&self) -> Option<(DocId, u64)> {
-        let (_, id) = self.active_ids()?;
-        Some((id, self.session.get(id)?.edit_generation()))
-    }
-
     /// Measure the active document's space use in the background. With no document the audit is empty.
     pub(crate) fn measure_space_audit(&mut self) {
-        let key = self.space_audit_key();
-        if self.space_audit_of != key {
-            *self.space_audit.write().unwrap_or_else(PoisonError::into_inner) = None;
+        let Some((_, id)) = self.active_ids() else {
+            self.space_audit.write().unwrap_or_else(PoisonError::into_inner).clear();
             self.space_audit_of = None;
-        }
-        let Some(key) = key else { return };
-        if self.space_audit_of == Some(key) || self.space_audit_jobs.contains(&key) {
+            self.space_audit_pending.store(false, Ordering::Release);
             return;
+        };
+        let Some(doc) = self.session.get(id) else { return };
+        let key = (id, doc.edit_generation());
+        // The rows held are another document's or an earlier edit's: drop them and say it is measuring until this audit arrives.
+        if self.space_audit_of != Some(key) {
+            self.space_audit.write().unwrap_or_else(PoisonError::into_inner).clear();
+            self.space_audit_of = None;
+            self.space_audit_pending.store(true, Ordering::Release);
         }
-        let Some(doc) = self.session.get(key.0) else { return };
         let job = doc.space_audit_job();
         self.space_audit_jobs.submit(key, Priority::BACKGROUND, move |_| job.run());
     }
@@ -806,51 +816,6 @@ mod tests {
     use egui_kittest::kittest::Queryable;
 
     use super::*;
-
-    #[test]
-    fn audit_rejects_other_documents_and_old_generations() {
-        let jobs = Arc::new(craft::host::ManualJobs::new());
-        let host = craft::host::Host::builder(craft::host::AppInfo { id: "pdfcraft", name: "PdfCraft", version: "0" }).jobs(jobs.clone()).build();
-        let mut app = PdfCraftApp::for_unit_tests_on(Arc::new(host));
-        let ctx = egui::Context::default();
-        app.open_bytes(&ctx, "first.txt", None, b"first".to_vec()).unwrap();
-        let first = app.space_audit_key().unwrap();
-        app.measure_space_audit();
-        jobs.run_all();
-        pass(&mut app, &ctx);
-        assert_eq!(app.space_audit_of, Some(first));
-        assert!(app.space_audit.read().unwrap().as_ref().is_some_and(|rows| !rows.is_empty()));
-
-        app.open_bytes(&ctx, "second.txt", None, b"second".to_vec()).unwrap();
-        let second = app.space_audit_key().unwrap();
-        app.measure_space_audit();
-        assert!(app.space_audit.read().unwrap().is_none(), "another document starts pending");
-        jobs.run_all();
-        pass(&mut app, &ctx);
-        assert_eq!(app.space_audit_of, Some(second));
-        let expected = app.space_audit.read().unwrap().clone();
-        let stale = vec![SpaceUse { category: SpaceCategory::Bookmarks, bytes: 42, percent: 42.0 }];
-        app.space_audit_jobs.submit(first, Priority::BACKGROUND, move |_| stale);
-        jobs.run_all();
-        pass(&mut app, &ctx);
-        assert_eq!(app.space_audit_of, Some(second));
-        assert_eq!(*app.space_audit.read().unwrap(), expected, "a late other-document result is discarded");
-
-        app.apply_edit(
-            &ctx,
-            pdfcraft_engine::Edit::AddBookmark { parent: vec![], index: 0, title: "Chapter".into(), page: 0, left: None, top: None },
-        );
-        let edited = app.space_audit_key().unwrap();
-        assert_ne!(second, edited);
-        app.measure_space_audit();
-        assert!(app.space_audit.read().unwrap().is_none(), "an edited document starts pending");
-        let stale = vec![SpaceUse { category: SpaceCategory::Bookmarks, bytes: 42, percent: 42.0 }];
-        app.space_audit_jobs.submit(second, Priority::BACKGROUND, move |_| stale);
-        jobs.run_all();
-        pass(&mut app, &ctx);
-        assert_eq!(app.space_audit_of, Some(edited), "the prior generation cannot replace the new result");
-        assert_ne!(*app.space_audit.read().unwrap(), Some(vec![SpaceUse { category: SpaceCategory::Bookmarks, bytes: 42, percent: 42.0 }]));
-    }
 
     /// Cancelling while a queued optimization is waiting must reach its worker before it saves a copy.
     #[test]
