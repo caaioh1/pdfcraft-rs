@@ -150,7 +150,7 @@ fn build_strip_entries(app: &mut PdfCraftApp, ui: &egui::Ui, place: Place) -> (V
             modified: doc.dirty,
             closable: !view.pinned,
             tooltip,
-            icon: view.pinned.then(|| IconId::new("pin")),
+            icon: Some(IconId::new(if view.pinned { "pin" } else { "file-text" })),
         });
     }
 
@@ -219,7 +219,13 @@ fn show_strip_row<'a>(
         };
         let builder = egui::UiBuilder::new().max_rect(room).layout(layout);
         let shown_open = ui.scope_builder(builder, |ui| {
-            Button::command("file.open").variant(craft::theme::Variant::GHOST).icon(IconId::new("plus")).show(ui).response.rect
+            Button::command("file.open")
+                .label(crate::commands::control_label("file.open"))
+                .variant(craft::theme::Variant::GHOST)
+                .icon(IconId::new("plus"))
+                .show(ui)
+                .response
+                .rect
         });
         let drawn = shown_open.response.rect.width();
         let open = shown_open.inner;

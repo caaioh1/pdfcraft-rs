@@ -18,7 +18,7 @@ use craft::pages::PageDisplay;
 use craft::theme::ModeChoice;
 
 /// Commands only the catalog knows: id, English label and icon. Their handlers are the board's.
-const CATALOG_ONLY: &[(&str, &str, &str)] = &[
+pub(crate) const CATALOG_ONLY: &[(&str, &str, &str)] = &[
     ("app.theme", "Switch theme", "moon"),
     ("home.unpin_tool", "Unpin tool", "pin-off"),
     ("form.calculation_order.back", "Back to Prepare a form", "chevron_left"),
@@ -29,6 +29,9 @@ const CATALOG_ONLY: &[(&str, &str, &str)] = &[
     // The rail's button names the side it moves the rail to.
     ("view.rail.left", "Dock navigation rail on Left", "panel-left"),
     ("view.rail.right", "Dock navigation rail on Right", "panel-right"),
+    // The view controls (page number, page stepping, zoom, page display) in a bar above the document, or back in the rail.
+    ("view.rail.top", "Show navigation controls at the Top", "rows-3"),
+    ("view.rail.in_rail", "Show navigation controls in the Rail", "panel-right"),
     ("view.fit_toggle", "Toggle fit", "scan"),
     ("bookmark.paste", "Paste bookmarks", "clipboard-paste"),
     ("bookmark.expand_all", "Expand all bookmarks", "chevrons-down"),
@@ -58,10 +61,10 @@ fn kind_of(id: &str) -> CommandKind {
         | "view.full_screen"
         | "view.full_screen_with_menu_bar"
         | "view.read_mode"
-        | "view.rulers"
         | "view.side_panel"
         | "view.tools_pane"
-        | "view.split" => CommandKind::Toggle,
+        | "view.split"
+        | "view.rulers" => CommandKind::Toggle,
         _ => CommandKind::Command,
     }
 }
@@ -212,6 +215,8 @@ fn enabled(app: &PdfCraftApp, ctx: &egui::Context, command: &CommandRef) -> bool
         "file.close" if !has_doc && super::mac_shortcuts(ctx) && !cfg!(target_arch = "wasm32") => true,
         "edit.copy" if organize => enabled_id("page.copy"),
         "edit.copy" if view.is_some_and(|v| v.session.picked_image.is_some()) => doc.is_some_and(|d| d.allows_copying()),
+        // Copy takes the fields selected while preparing a form.
+        "edit.copy" if app.is_preparing() && view.is_some_and(|v| v.session.prepare.selected.is_some()) => true,
         "edit.copy"
             if app.is_preparing()
                 && view.is_some_and(|v| v.session.comments.primary().is_some() && v.selected_text().is_none_or(|t| t.is_empty())) =>

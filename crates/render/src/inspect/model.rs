@@ -262,6 +262,15 @@ pub enum LinkTarget {
         destination: RemoteDestination,
         new_window: Option<bool>,
     },
+    /// An embedded Go-To action (ISO 32000-2 §12.6.4.4, Tables 204–205) to a PDF embedded in
+    /// this document: the attachment its target dictionary names as a child (`/R /C`), by its
+    /// `/N` key in the EmbeddedFiles name tree or by its file attachment annotation (`/P`, `/A`),
+    /// and the destination `/D` in it. The caller opens it from this document's bytes.
+    EmbeddedGoTo {
+        source: AttachmentSource,
+        destination: RemoteDestination,
+        new_window: Option<bool>,
+    },
     Other(String),
 }
 
@@ -816,7 +825,12 @@ pub struct Attachment {
     pub description: Option<String>,
     /// Whether the file specification contained `/Desc`, including an empty value.
     pub has_description: bool,
+    /// The file's size in bytes: counted when its stream is stored unfiltered, else the
+    /// `/Params /Size` it declares (ISO 32000-2 §7.11.4), else the stored length.
     pub size: Option<usize>,
+    /// The `/Params /Size` the file declares when it is not the size counted (`size`). Only an
+    /// unfiltered stream is counted without decoding it, so a filtered one is never flagged.
+    pub declared_size: Option<usize>,
     pub source: AttachmentSource,
 }
 

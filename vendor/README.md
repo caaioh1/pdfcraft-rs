@@ -52,6 +52,27 @@ licence files unchanged. Every patch is marked `PdfCraft patch:` in the source, 
 PdfCraft test, and should be proposed upstream. Remove the vendored copy once upstream releases
 the fix. Vendoring copyleft code is never allowed (plan/adr/0001).
 
+Reader diagnostics (#2670, item 11): `lopdf::Reader::load_objects_raw` shares one
+budget across eager object errors, encrypted skips, object-stream dictionary/member
+warnings and deferred missing/broken `/Length` lookups. It logs at most eight details,
+then one summary with category totals and the suppressed-message count. The summary
+uses ERROR if an object/Length error occurred, otherwise WARN; each detail retains
+its original level. It is emitted after deferred lookups, or before a strict error
+returns. Counters saturate, recovery and small-file diagnostics are unchanged, and
+concurrent reads have independent budgets. Direct `ObjectStream` parsing gets a fresh
+budget per call. Indirect `/Length` lookups retain the eager load's budget while
+reading compressed containers; lightweight metadata lookups use a silent context
+instead of starting independent batches. Other parser diagnostics (including
+stream-boundary recovery and reference-cycle warnings) are outside this scope. The encrypted
+loader also shares one warning budget across every decrypted object-stream container.
+Encrypted-container parse failures contribute to the shared failure/stream totals.
+Lookup-depth and reference-cycle warnings use that same budget and stay silent
+when only lightweight metadata is requested.
+
+Covered by the tests in `crates/render/tests/object_load_logging.rs`, including all
+`lopdf::*` targets, the summary before a strict container error, and the shared
+diagnostics for exhausted node budgets, plus the reader's `encrypted_load_logging`
+unit test for the normally unused eager encrypted-skip branch.
 The TrueType name lookup patch probes Unicode `(0, *)` and Windows `(3, 10)` cmap records,
 recognizes post-name aliases, and retains known descriptor flags when unknown bits are present.
 `crates/render/tests/truetype_cmap.rs` covers these synthetic cases and verifies that Symbolic
@@ -206,3 +227,7 @@ resampled with its mask like any other image. Covered by
 ## hayro-interpret (this fork)
 
 A copy of `vendor/hayro-interpret` from storytold/craft-libs at 9888a585, patched in `src/encode.rs`: a function-based shading whose colour depends on one input only (Chrome print-to-PDF gradients, `{pop ...}`) is evaluated once per value of that input instead of per pixel. `pdfcraft-render` test `function_shading_that_ignores_one_input_is_still_painted_by_the_other` covers it. Drop this copy when craft-libs carries the change.
+
+## craft-update (this fork)
+
+A copy of `crates/update` from storytold/craft-libs at 9888a585 (MIT OR Apache-2.0, licences beside it), with `Cargo.toml` written out without the workspace. This fork's releases are not signed by the Craft publisher, so three checks change: `self_update/detect.rs` `is_signed` lets an unsigned Windows copy update itself, `self_update/helper.rs` `signed_like` accepts an unsigned update when this copy is unsigned too, and `install/macos.rs` `Expect::release` asks for no team signature. Every download still has to match the checksum the release publishes (its `SHA256SUMS.txt`), and a macOS bundle still has to report the release's version. Drop this copy if the fork's builds get signed.
