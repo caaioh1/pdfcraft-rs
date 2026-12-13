@@ -623,7 +623,9 @@ impl PdfCraftApp {
             .scale(Scale::new(crate::ui_scale::zoom(self.ui_scale, system, native)))
             // Wheel notches scale through the canvas's wheel line; touchpad points through this gain (#1904).
             .wheel_speed(WheelSpeed::new(1.0, self.scroll_speed.touchpad_gain()));
-        if let Ok(theme) = craft::theme::ThemeId::parse("craft.graphite") {
+        if let Some(def) = crate::app_theme() {
+            root = root.library_theme(Arc::clone(def));
+        } else if let Ok(theme) = craft::theme::ThemeId::parse("craft.graphite") {
             root.set_theme(theme);
         }
         root.sizes = Arc::clone(sizes);

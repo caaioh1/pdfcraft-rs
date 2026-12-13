@@ -23,6 +23,21 @@ pub const UPDATE_APP: craft::update::app::App = craft::update::app::App {
 /// PdfCraft as the framework's services know it (the host, About, recovery).
 pub const APP_INFO: craft::host::AppInfo = craft::host::AppInfo { id: "pdfcraft", name: "PdfCraft", version: env!("CARGO_PKG_VERSION") };
 
+/// PdfCraft's own theme, Grafite (`themes/lepdf-grafite.json`), parsed once. `None` when the embedded file does not
+/// parse; the error is logged and the app falls back to the suite's Graphite.
+pub fn app_theme() -> Option<&'static std::sync::Arc<craft::theme::ThemeDef>> {
+    static THEME: std::sync::OnceLock<Option<std::sync::Arc<craft::theme::ThemeDef>>> = std::sync::OnceLock::new();
+    THEME
+        .get_or_init(|| match craft::theme::format::parse(include_bytes!("../themes/lepdf-grafite.json")) {
+            Ok(file) => Some(std::sync::Arc::new(file.theme)),
+            Err(e) => {
+                log::error!("the Grafite theme does not parse, using Graphite: {e}");
+                None
+            }
+        })
+        .as_ref()
+}
+
 /// Translate an English UI string into the current language (see [`i18n`]).
 macro_rules! tl {
     ($s:expr) => {

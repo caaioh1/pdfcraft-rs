@@ -1788,6 +1788,19 @@ fn the_hand_tool_moves_the_page_with_the_pointer() {
     assert_eq!(page(&h) - grabbed, pointer - start, "the page stays where it was let go");
 }
 
+/// The app's own theme parses and every pinned colour keeps its contrast, light and dark, the app's own pins included.
+#[test]
+fn the_app_theme_parses_and_keeps_its_contrast() {
+    let theme = pdfcraft_ui_egui::app_theme().expect("the embedded theme parses");
+    let report = craft::theme::report::contrast_report(theme);
+    let mut modes = std::collections::BTreeSet::new();
+    for entry in &report {
+        modes.insert(entry.label());
+        assert!(entry.warnings.is_empty(), "{}: {:?}", entry.label(), entry.warnings);
+    }
+    assert!(modes.iter().any(|m| m.contains("light")) && modes.iter().any(|m| m.contains("dark")), "both modes are checked: {modes:?}");
+}
+
 #[test]
 fn required_fields_get_a_red_border_when_highlighting() {
     let _gpu = gpu();
@@ -1805,7 +1818,7 @@ fn required_fields_get_a_red_border_when_highlighting() {
     let at = egui::pos2(r.min.x + r.width() * (50.0 / 300.0) + 0.75, r.min.y + r.height() * (1.0 - 315.0 / 400.0));
     let img = h.render().expect("renders");
     let px = *img.get_pixel((at.x * ppp) as u32, (at.y * ppp) as u32);
-    let theme = craft::theme::builtins().iter().find(|theme| theme.id.as_str() == "craft.graphite").unwrap();
+    let theme = pdfcraft_ui_egui::app_theme().expect("the embedded theme parses");
     let appearance = craft::theme::Appearance {
         mode: craft::theme::Mode::Light,
         contrast: craft::theme::Contrast::Standard,

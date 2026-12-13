@@ -5,13 +5,12 @@
 
 use craft::ui::contract::{Props as _, Show as _};
 use craft::ui::menu::MenuItem;
+use craft::ui::runtime::env::Env;
 use egui::{Color32, CornerRadius, Pos2, Rect, Stroke};
 use pdfcraft_engine::{DrawnBox, Edit};
 use pdfcraft_render::DocInfo;
 
 use crate::canvas::{PageGeometry, PageSession, PageXform};
-
-const ACCENT: Color32 = Color32::from_rgb(0x14, 0x73, 0xE6);
 
 /// The boxes of `page` in screen space, with their indexes.
 fn screen_boxes(xf: &PageXform, info: &DocInfo, page: usize, boxes: &[DrawnBox]) -> Vec<(usize, Rect)> {
@@ -57,7 +56,9 @@ pub(crate) fn paint_hover(
     let Some(p) = ui.input(|i| i.pointer.hover_pos()).filter(|p| xf.rect.contains(*p)) else { return };
     let boxes = page_boxes(session, doc, page);
     if let Some((_, r)) = box_at(&xf, info, page, &boxes, p) {
-        ui.painter().rect_stroke(r, CornerRadius::same(1), Stroke::new(1.0, ACCENT.gamma_multiply(0.55)), egui::StrokeKind::Outside);
+        let [red, green, blue, alpha] = Env::of(ui).tokens.color.accent.solid.0;
+        let accent = Color32::from_rgba_unmultiplied(red, green, blue, alpha);
+        ui.painter().rect_stroke(r, CornerRadius::same(1), Stroke::new(1.0, accent.gamma_multiply(0.55)), egui::StrokeKind::Outside);
     }
 }
 
