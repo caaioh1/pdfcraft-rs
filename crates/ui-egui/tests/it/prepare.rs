@@ -1952,8 +1952,19 @@ fn fields_sharing_a_name_each_show_their_own_formula() {
     h.run_steps(3);
     // The two dup rows, first and third in the order: rows say their field's name and value, the
     // number is the row's lead.
+    // The Form fields panel, beside the rail, lists the fields by name too: the Calculation order page's rows are the
+    // ones farthest from the rail.
+    let pane = h
+        .query_all_by(|node| node.label().is_some_and(|label| label == "dup" || label.starts_with("dup: ")))
+        .map(|node| node.rect().left())
+        .fold(f32::NEG_INFINITY, f32::max)
+        - 1.0;
     for (row, formula) in [(0, "= sum(src)"), (1, "= sum(x)")] {
-        h.query_all_by(|node| node.label().is_some_and(|label| label == "dup" || label.starts_with("dup: "))).nth(row).expect("a dup row").hover();
+        h.query_all_by(|node| node.label().is_some_and(|label| label == "dup" || label.starts_with("dup: ")))
+            .filter(|node| node.rect().left() >= pane)
+            .nth(row)
+            .expect("a dup row")
+            .hover();
         h.run_steps(30);
         assert!(
             h.query_by(|node| node.role() == Role::Tooltip && node.label().is_some_and(|label| label.contains(formula))).is_some(),

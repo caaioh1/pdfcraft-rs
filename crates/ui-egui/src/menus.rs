@@ -18,7 +18,11 @@ use crate::{PdfCraftApp, RightPanel};
 pub(super) mod tab_context;
 
 /// The app's name in the menus the layouts write (About, Hide, Quit).
-pub(crate) const APP_NAME: &str = "PdfCraft";
+pub(crate) const APP_NAME: &str = crate::brand::NAME;
+
+/// ArtCraft's community links (its Discord and website): their commands stay registered for
+/// automation, but the menus, About and the title bar do not offer them.
+pub(crate) const ARTCRAFT_COMMUNITY: [&str; 2] = ["help.discord", "help.website"];
 
 /// Menu-only commands. The registry's commands keep their own ids.
 pub(crate) const CUT: &str = "edit.cut";
@@ -31,6 +35,8 @@ pub(crate) const NO_RECENT: &str = "file.no_recent";
 pub(crate) const DOCUMENT: &str = "window.document";
 /// A side panel, `{"panel": name}` ([`PANELS`]).
 pub(crate) const PANEL: &str = "view.panel";
+/// A workspace mode, `{"mode": name}` ([`crate::Mode::NAMES`]).
+pub(crate) const MODE: &str = "view.mode";
 const ACTUAL_SIZE: &str = "view.zoom.actual_size";
 const PAGE_LEVEL: &str = "view.zoom.page_level";
 const FIT_WIDTH: &str = "view.zoom.fit_width";
@@ -218,8 +224,7 @@ const SIGN: &[&str] = &[
     "sign.panel",
 ];
 const WINDOW: &[&str] = &["view.next_tab", "view.previous_tab"];
-const HELP: &[&str] =
-    &["help.shortcuts", SEP, "help.app_page", "help.github", "help.website", "help.discord", SEP, "help.check_updates", SEP, "help.about"];
+const HELP: &[&str] = &["help.shortcuts", SEP, "help.app_page", "help.github", SEP, "help.check_updates", SEP, "help.about"];
 
 /// Where the menu bar lists command `id`: the English titles of its menu and submenu, top menu first,
 /// as [`MenuBar`] builds them. The shortcuts window groups its rows by them. `None` for a command
@@ -588,6 +593,16 @@ pub(crate) fn panel(command: &CommandRef) -> Option<RightPanel> {
     PANELS.iter().find(|(_, n, _)| *n == name).map(|(p, ..)| *p)
 }
 
+/// The workspace mode a [`MODE`] command names.
+pub(crate) fn mode(command: &CommandRef) -> Option<crate::Mode> {
+    command.params.get("mode").and_then(serde_json::Value::as_str).and_then(crate::Mode::parse)
+}
+
+/// The [`MODE`] command that switches to `mode`.
+pub(crate) fn mode_command(mode: crate::Mode) -> CommandRef {
+    CommandRef::with_params(MODE, serde_json::json!({ "mode": mode.name() }))
+}
+
 #[cfg(test)]
 mod tests {
     use craft::menu::Builtin;
@@ -626,6 +641,10 @@ mod tests {
         for spec in commands::COMMANDS.iter().filter(|s| s.menu.is_some()) {
             if spec.id == "file.open_recent" {
                 continue; // A submenu of the recent files.
+            }
+            if ARTCRAFT_COMMUNITY.contains(&spec.id) {
+                assert!(bar.find(&CommandRef::new(spec.id)).is_none(), "{} is left out of the menus", spec.id);
+                continue;
             }
             let it = item(&bar, &CommandRef::new(spec.id));
             let shortcut = spec.shortcut_for(crate::commands::mac_shortcuts(&ctx)).or((spec.id == "edit.copy").then_some(crate::commands::COPY));

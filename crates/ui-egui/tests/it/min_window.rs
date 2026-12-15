@@ -32,11 +32,11 @@ fn the_all_tools_heading_aligns_with_its_list_on_home() {
 #[test]
 fn home_separates_cards_more_than_a_heading_from_its_tools() {
     let h = harness(egui::vec2(1280.0, 800.0));
-    let community = h.get_by_role_and_label(Role::Group, "Join the ArtCraft community").rect();
+    let welcome = h.get_by_label_contains("Welcome to LePDF").rect();
     let recommended = h.get_by_role_and_label(Role::Group, "Recommended tools");
     let title = recommended.get_by_role_and_label(Role::Label, "Recommended tools").rect();
     let grid = recommended.get_by_role_and_label(Role::ListBox, "Recommended tools").rect();
-    assert!(recommended.rect().top() - community.bottom() > grid.top() - title.bottom());
+    assert!(recommended.rect().top() - welcome.bottom() > grid.top() - title.bottom());
 }
 
 #[test]
@@ -45,13 +45,8 @@ fn at_the_minimum_width_the_menus_the_modes_and_search_stay_reachable() {
     let window = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(MIN_WINDOW_SIZE[0], MIN_WINDOW_SIZE[1]));
     let search = h.get_by_label("Find tools and commands").rect();
     assert!(window.contains_rect(search), "command search is inside the window: {search:?}");
-    // The strip shows the current mode whatever the room; the rest fit or fold into its overflow.
-    // The tool panel is headed by a tab of the same name ("All tools"), so take the strip's: the topmost.
-    let mode = h
-        .get_all_by_role_and_label(Role::Tab, "All tools")
-        .map(|t| t.rect())
-        .min_by(|a, b| a.top().total_cmp(&b.top()))
-        .expect("the mode strip's current tab");
+    // Without room for the switch, All tools and the modes fold into one Modes menu button.
+    let mode = h.get_by_role_and_label(Role::Button, "Modes").rect();
     assert!(window.contains_rect(mode), "the current mode is inside the window: {mode:?}");
     assert!(!mode.intersects(search), "the mode strip and the search do not overlap: {mode:?} {search:?}");
     // The menu bar folds the titles that don't fit into "⋯", or all of them into one "Menu" when not

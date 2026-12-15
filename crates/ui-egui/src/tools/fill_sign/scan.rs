@@ -281,9 +281,7 @@ impl ScanTabState {
         }
         self.collect(draft);
 
-        Text::new(tl!(
-            "Sign a sheet of white paper and take a photo of it in bright, even light (use the flash). Choose the photo or drop it here: PdfCraft finds the signature and removes the paper."
-        ))
+        Text::new(crate::brand::named(tl!("Sign a sheet of white paper and take a photo of it in bright, even light (use the flash). Choose the photo or drop it here: PdfCraft finds the signature and removes the paper.")))
         .shade(Shade::Muted)
         .show(ui);
         let (mut choose, mut turn) = (false, None);

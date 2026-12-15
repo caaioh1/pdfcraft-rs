@@ -84,7 +84,7 @@ fn app_id() -> &'static str {
 }
 
 fn app_title() -> &'static str {
-    if is_nightly() { "PdfCraft Nightly" } else { "PdfCraft" }
+    if is_nightly() { "LePDF Nightly" } else { "LePDF" }
 }
 
 fn app_icon_png() -> &'static [u8] {
@@ -118,7 +118,7 @@ fn report_launch_profile_error(error: &str) {
             return;
         }
         let _ = rfd::MessageDialog::new()
-            .set_title("PdfCraft Nightly")
+            .set_title("LePDF Nightly")
             .set_description(error)
             .set_level(rfd::MessageLevel::Error)
             .set_buttons(rfd::MessageButtons::Ok)
@@ -160,13 +160,13 @@ fn prepare_launch() -> Option<Vec<std::ffi::OsString>> {
 const USAGE: &str = "\
 Usage: pdfcraft [options] [files…]
 
-Opens the files in the PdfCraft desktop app.
+Opens the files in the LePDF desktop app.
 
 Options:
   --two-paged                 open command-line PDFs in noncontinuous two-page view
-  --new-window                open a window of its own instead of passing the files to a running PdfCraft
+  --new-window                open a window of its own instead of passing the files to a running LePDF
   --create-images [images…]   put the images in one PDF and ask for the page DPI
-  --combine files…            add the files to the Combine files tab, of a running PdfCraft if there is one
+  --combine files…            add the files to the Combine files tab, of a running LePDF if there is one
   --control <PORT>            enable the UI control channel on 127.0.0.1:<PORT> (0: a free port)
   --control-token-file <FILE> the control channel's token, from FILE (or --control-token <TOKEN>)
   --page N, --zoom 150, --layout continuous, --theme dark, …
@@ -1127,7 +1127,7 @@ mod nightly_bootstrap_tests {
     fn stable_defaults_and_nightly_version_line() {
         assert!(!is_nightly());
         assert_eq!(app_id(), APP_ID);
-        assert_eq!(app_title(), "PdfCraft");
+        assert_eq!(app_title(), "LePDF");
         assert_eq!(app_icon_png(), APP_ICON_PNG);
         assert!(!built_version().is_empty());
         assert_eq!(nightly_version_line(), format!("PdfCraft {} (nightly-v1)", built_version()));

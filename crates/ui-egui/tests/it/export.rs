@@ -34,7 +34,7 @@ fn export_dialogs_write_images_and_text() {
     assert!(h.execute("export.image"));
     h.run_steps(2);
     h.get_by_role_and_label(egui::accesskit::Role::Dialog, "Export to Image");
-    h.get_by_label("Export").click();
+    crate::support::outside_mode_bar(&h, "Export").click();
     h.run_steps(4);
     jobs.run_all();
     h.run_steps(4);
@@ -44,7 +44,7 @@ fn export_dialogs_write_images_and_text() {
     h.get_by_label_contains("Exported 2 images");
     assert!(h.execute("export.text"));
     h.run_steps(2);
-    h.get_by_label("Export").click();
+    crate::support::outside_mode_bar(&h, "Export").click();
     h.run_steps(4);
     jobs.run_all();
     h.run_steps(4);
@@ -53,7 +53,7 @@ fn export_dialogs_write_images_and_text() {
     assert!(h.execute("export.all_images"));
     h.run_steps(2);
     h.get_by_role_and_label(egui::accesskit::Role::Dialog, "Export All Images");
-    h.get_by_label("Export").click();
+    crate::support::outside_mode_bar(&h, "Export").click();
     h.run_steps(4);
     jobs.run_all();
     h.run_steps(4);

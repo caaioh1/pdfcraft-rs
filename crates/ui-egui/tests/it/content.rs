@@ -23,7 +23,8 @@ fn harness_bytes(bytes: Vec<u8>) -> Harness<'static, PdfCraftApp> {
 }
 
 fn harness_bytes_with_step_dt(bytes: Vec<u8>, step_dt: f32) -> Harness<'static, PdfCraftApp> {
-    let mut h = Harness::builder().with_size(egui::vec2(1400.0, 900.0)).with_step_dt(step_dt).build_eframe(move |cc| {
+    // 960: room above the 30 point status bar for what sits at the page's and the panels' foot.
+    let mut h = Harness::builder().with_size(egui::vec2(1400.0, 960.0)).with_step_dt(step_dt).build_eframe(move |cc| {
         crate::support::install_runtime(&cc.egui_ctx);
         {
             let mut app = crate::control::new_app();
@@ -899,7 +900,7 @@ fn the_text_editor_aligns_a_narrow_box_whose_lines_share_an_alignment() {
 
 /// Where a mode bar tab is, by its label.
 fn mode_tab(h: &Harness<'static, PdfCraftApp>, label: &str) -> egui::Rect {
-    h.get_all_by_role_and_label(egui::accesskit::Role::Tab, label).map(|n| n.rect()).find(|r| r.bottom() < 120.0).expect("a mode tab")
+    crate::support::mode_control(h, label).rect()
 }
 
 /// Scroll `what` across the mode bar, then hover each tab it lies under.
@@ -913,7 +914,7 @@ fn hover_mode_tabs(h: &mut Harness<'static, PdfCraftApp>, what: impl Fn(&Harness
     h.state_mut().views[0].view.go_to = Some(GoTo::Top { page: 0, fraction: ((top - (tabs - y)) / page(h).height()).into() });
     h.run_steps(4);
     let under = what(h);
-    for label in ["All tools", "Edit", "Convert", "E-Sign"] {
+    for label in ["All tools", "Read", "Comment", "Edit"] {
         let at = mode_tab(h, label).center();
         assert!(under.contains(at), "{under:?} lies under {label} at {at:?}");
         h.hover_at(at);
@@ -950,9 +951,9 @@ fn mode_tabs_keep_clicks_over_added_text_scrolled_under_them() {
     // The second box, still being typed.
     let draft = |h: &Harness<'static, PdfCraftApp>| item_on_screen(h, h.state().views[0].session.content.draft.as_ref().expect("the open box").rect);
     hover_mode_tabs(&mut h, draft);
-    let convert = mode_tab(&h, "Convert").center();
-    click(&mut h, convert);
-    assert_eq!(h.state().mode, pdfcraft_ui_egui::Mode::Convert, "the tab takes the click, not the box");
+    let comment = mode_tab(&h, "Comment").center();
+    click(&mut h, comment);
+    assert_eq!(h.state().mode, pdfcraft_ui_egui::Mode::Comment, "the mode takes the click, not the box");
 }
 
 /// Red pixels in `r`: the test picture.

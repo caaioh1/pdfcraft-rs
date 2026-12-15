@@ -41,8 +41,8 @@ pub(super) fn edit_panel(app: &mut PdfCraftApp, ui: &mut egui::Ui, g: &'static T
             Text::new(crate::i18n::trn(crate::i18n::current(), count as u64, "{n} object selected", "{n} objects selected")).show(ui);
             Text::new(tl!("Drag the selection to move it. Esc clears the selection.").to_string()).show(ui);
         }
-        // Format text at the top while text is selected or being added.
-        let formatting = format_section(app, ui);
+        // Format text at the top while text is selected or being added, unless the Properties inspector shows it.
+        let formatting = !super::side_panels::properties_shown(app, ui.ctx()) && format_section(app, ui);
 
         // The first section under the header needs no rule above it: the header already ends there.
         let modify = Section::fixed(tl!("Modify page").to_string());
@@ -273,6 +273,14 @@ fn centred_text(cx: &craft::ui::primitives::ContentPainterCx<'_>, at: egui::Pos2
     let layout = cx.layout(&DocText::new(&runs));
     let pos = at - layout.galley.size() / 2.0;
     cx.with_draw(|draw| draw.galley(pos, &layout));
+}
+
+/// The Properties inspector's body: Format text (or the image's options) for what is selected or being edited, else a
+/// line saying what to select.
+pub(crate) fn properties(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
+    if !format_section(app, ui) {
+        Text::new(tl!("Select text or an object to see its properties.").to_string()).show(ui);
+    }
 }
 
 /// Edit a PDF ▸ Format text: for the selected added text (one undoable change), or the style

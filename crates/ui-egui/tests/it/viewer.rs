@@ -1223,11 +1223,13 @@ fn a_snapshot_area_prints_alone_or_saves_as_an_image() {
     assert_eq!(page, 0);
     assert!(area[2] - area[0] > 90.0 && area[3] - area[1] > 40.0, "{area:?}");
     // Save as image… writes the copied picture as a PNG.
-    h.get_by_label("Save as image…").click();
+    // The Snapshot tool's hint toast can sit over the area bar wherever the page lands; the buttons are pressed
+    // as a screen reader does.
+    h.get_by_label("Save as image…").click_accesskit();
     assert!(crate::support::step_until(&mut h, |_| std::fs::read(dir.join("area.png")).is_ok()), "the PNG is written");
     assert!(std::fs::read(dir.join("area.png")).expect("written").starts_with(b"\x89PNG"));
     // Print area… opens Print on that area alone.
-    h.get_by_label("Print area…").click();
+    h.get_by_label("Print area…").click_accesskit();
     h.run_steps(4);
     assert!(h.state().dialogs.is_open::<HostedPrint>());
     assert_eq!(h.state().print_draft.which, PrintWhich::Area);
@@ -1349,7 +1351,7 @@ fn tab_and_window_show_the_document_title_when_asked() {
     use pdfcraft_engine::Edit;
     let mut h = harness();
     h.run_steps(2);
-    assert_eq!(h.state().window_title, "b.pdf — PdfCraft");
+    assert_eq!(h.state().window_title, "b.pdf — LePDF");
     {
         let s = h.state_mut();
         let id = s.views[s.active.unwrap()].id;
@@ -1360,7 +1362,7 @@ fn tab_and_window_show_the_document_title_when_asked() {
     }
     h.run_steps(2);
     // The edits are unsaved, so the title says so (#3640).
-    assert_eq!(h.state().window_title, "Quarterly report • — PdfCraft");
+    assert_eq!(h.state().window_title, "Quarterly report • — LePDF");
     tab(&h, "Quarterly report");
 }
 
@@ -1387,19 +1389,19 @@ fn the_window_title_marks_unsaved_changes_until_saved() {
     let files = Arc::new(ScriptedFiles::answering([Picked::Paths(vec![dir.0.join("b.pdf")])]));
     let mut h = harness_on(files, &Written::default());
     h.run_steps(2);
-    assert_eq!(h.state().window_title, "b.pdf — PdfCraft");
+    assert_eq!(h.state().window_title, "b.pdf — LePDF");
     {
         let s = h.state_mut();
         let id = s.views[s.active.unwrap()].id;
         s.session.apply(id, Edit::SetInfo { key: "Subject".into(), value: "Budget".into() }).unwrap();
     }
     h.run_steps(2);
-    assert_eq!(h.state().window_title, "b.pdf • — PdfCraft", "unsaved changes (#3640)");
+    assert_eq!(h.state().window_title, "b.pdf • — LePDF", "unsaved changes (#3640)");
     assert!(h.execute("file.save"));
     h.run_steps(2);
     let s = h.state();
     assert!(!s.session.get(s.views[s.active.unwrap()].id).unwrap().dirty);
-    assert_eq!(s.window_title, "b.pdf — PdfCraft", "saved");
+    assert_eq!(s.window_title, "b.pdf — LePDF", "saved");
 }
 
 /// #3640: text typed but not yet applied is unsaved work too, as closing the tab says, so the
@@ -1409,7 +1411,7 @@ fn the_window_title_marks_a_draft_that_is_not_applied_yet() {
     use pdfcraft_ui_egui::fill_sign::TypeBox;
     let mut h = harness();
     h.run_steps(2);
-    assert_eq!(h.state().window_title, "b.pdf — PdfCraft");
+    assert_eq!(h.state().window_title, "b.pdf — LePDF");
     let i = h.state().active.unwrap();
     h.state_mut().views[i].session.fill_text = Some(TypeBox {
         page: 0,
@@ -1423,8 +1425,8 @@ fn the_window_title_marks_a_draft_that_is_not_applied_yet() {
     h.run_steps(2);
     let s = h.state();
     assert!(!s.session.get(s.views[i].id).unwrap().dirty, "nothing applied to the document yet");
-    assert_eq!(s.window_title, "b.pdf • — PdfCraft");
-    assert_eq!(s.page_title, "b.pdf • — PdfCraft");
+    assert_eq!(s.window_title, "b.pdf • — LePDF");
+    assert_eq!(s.page_title, "b.pdf • — LePDF");
 }
 
 /// #3640: a document that arrives while the window or browser tab is hidden, when eframe runs
@@ -1460,8 +1462,8 @@ fn a_document_opened_while_hidden_names_the_titles() {
     }
     let s = h.state();
     assert_eq!(s.views.len(), before + 1, "the document opened in logic");
-    assert_eq!(s.page_title, "arrived.pdf — PdfCraft");
-    assert_eq!(s.window_title, "arrived.pdf — PdfCraft");
+    assert_eq!(s.page_title, "arrived.pdf — LePDF");
+    assert_eq!(s.window_title, "arrived.pdf — LePDF");
 }
 
 /// #3640: a document that asks to show its own title shows it in the window, but the web page's
@@ -1479,8 +1481,8 @@ fn the_web_page_title_names_the_file_when_the_document_shows_its_title() {
         s.session.apply(id, Edit::SetInitialView(Box::new(v))).unwrap();
     }
     h.run_steps(2);
-    assert_eq!(h.state().window_title, "Budget 2026 • — PdfCraft");
-    assert_eq!(h.state().page_title, "b.pdf • — PdfCraft");
+    assert_eq!(h.state().window_title, "Budget 2026 • — LePDF");
+    assert_eq!(h.state().page_title, "b.pdf • — LePDF");
 }
 
 #[test]
@@ -1498,7 +1500,7 @@ fn a_placeholder_title_leaves_the_file_name_on_the_tab_and_window() {
         s.session.apply(id, Edit::SetInitialView(Box::new(v))).unwrap();
     }
     h.run_steps(2);
-    assert_eq!(h.state().window_title, "b.pdf • — PdfCraft");
+    assert_eq!(h.state().window_title, "b.pdf • — LePDF");
     assert!(h.query_by_label_contains("about:blank").is_none());
 }
 
@@ -1801,6 +1803,7 @@ fn arrow_and_page_keys_move_through_a_scrolling_document() {
     use pdfcraft_ui_egui::canvas::{Fit, PageDisplay};
     let mut h = harness();
     h.state_mut().active = Some(0);
+    crate::support::close_properties(h.state_mut());
     h.state_mut().views[0].view.fit = Fit::Width;
     h.run_steps(4);
     assert_eq!(h.state().views[0].view.display, PageDisplay::Single);
@@ -2153,7 +2156,8 @@ fn page_down_steps_every_spread_when_several_fit_on_screen() {
 /// Open `sizes` in Fit width, continuous, with the Pages panel showing.
 fn pages_panel_harness(sizes: &[(u32, u32)]) -> Harness<'static, PdfCraftApp> {
     let bytes = sized_fixture(sizes);
-    let mut h = Harness::builder().with_size(egui::vec2(1400.0, 900.0)).build_eframe(move |cc| {
+    // 930: the usual 900 points of body under a 30 point status bar.
+    let mut h = Harness::builder().with_size(egui::vec2(1400.0, 930.0)).build_eframe(move |cc| {
         crate::support::install_runtime(&cc.egui_ctx);
         {
             let mut app = crate::control::new_app();
@@ -2968,6 +2972,7 @@ fn go_to_page_brings_the_page_into_view_horizontally() {
             let mut app = crate::control::new_app();
             app.set_option(&egui::Context::default(), "language", "en").unwrap();
             app.open_bytes(&egui::Context::default(), "wide.pdf", None, sized_fixture(&[(595, 842), (595, 842), (595, 842), (6000, 2000)])).unwrap();
+            crate::support::close_properties(&mut app);
             app.views[0].view.fit = Fit::None;
             app.views[0].view.zoom = 1.0;
             app
@@ -2991,7 +2996,7 @@ fn the_accessible_window_has_the_window_title_as_its_name() {
     let mut h = harness();
     h.run_steps(2);
     let name = |h: &Harness<'static, PdfCraftApp>| h.root().accesskit_node().label().map(|l| l.to_string());
-    assert_eq!(name(&h).as_deref(), Some("b.pdf — PdfCraft"));
+    assert_eq!(name(&h).as_deref(), Some("b.pdf — LePDF"));
     {
         use pdfcraft_engine::Edit;
         let s = h.state_mut();
@@ -3003,7 +3008,7 @@ fn the_accessible_window_has_the_window_title_as_its_name() {
     }
     h.run_steps(2);
     // Unsaved, so it carries the window title's mark too (#3640).
-    assert_eq!(name(&h).as_deref(), Some("Quarterly report • — PdfCraft"));
+    assert_eq!(name(&h).as_deref(), Some("Quarterly report • — LePDF"));
     assert_eq!(name(&h), Some(h.state().window_title.clone()));
 }
 

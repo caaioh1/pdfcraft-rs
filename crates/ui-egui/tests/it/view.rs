@@ -589,15 +589,14 @@ fn default_zoom_is_used_for_new_documents() {
 #[test]
 fn the_rail_zoom_field_sets_a_typed_zoom() {
     use egui::accesskit::Role;
-    use egui_kittest::kittest::Queryable;
     use pdfcraft_ui_egui::canvas::Fit;
     let mut h = harness(&[]);
     let type_zoom = |h: &mut Harness<'static, PdfCraftApp>, typed: &str, key: Key| {
-        h.get_by_role_and_label(Role::SpinButton, "Zoom").click();
+        crate::support::rail_zoom(h, Role::SpinButton).click();
         h.run_steps(2);
         h.key_press_modifiers(Modifiers::COMMAND, Key::A);
         h.run_steps(1);
-        h.get_by_role_and_label(Role::SpinButton, "Zoom").type_text(typed);
+        crate::support::rail_zoom(h, Role::SpinButton).type_text(typed);
         h.run_steps(1);
         h.key_press(key);
         h.run_steps(3);
@@ -615,7 +614,7 @@ fn the_rail_zoom_field_sets_a_typed_zoom() {
     h.state_mut().views[0].view.zoom = 2.0;
     h.run_steps(2);
     // The number field paints the percent unit separately from its accessible text value.
-    assert_eq!(h.get_by_role_and_label(Role::SpinButton, "Zoom").value().as_deref(), Some("200"));
+    assert_eq!(crate::support::rail_zoom(&h, Role::SpinButton).value().as_deref(), Some("200"));
 }
 
 /// A long document whose first twelve pages are numbered i, ii, …: the rail shows a label and a "page/count" position.
@@ -649,7 +648,7 @@ fn the_rail_page_box_and_position_fit_a_long_document() {
     let page_box = h.get_by_role_and_label(Role::TextInput, "Current page");
     assert_eq!(page_box.value().as_deref(), Some("1488"));
     // The box has the room of the zoom field under it, which holds "233" and its percent sign, so four digits fit.
-    let zoom = h.get_by_role_and_label(Role::SpinButton, "Zoom").rect();
+    let zoom = crate::support::rail_zoom(&h, Role::SpinButton).rect();
     assert!(page_box.rect().width() >= zoom.width() - 0.5, "page box {:?} narrower than zoom {zoom:?}", page_box.rect());
     // The position under it ("1500/1500") stays inside the window rather than running past the rail.
     let window = h.ctx.content_rect();
@@ -1788,6 +1787,19 @@ fn the_hand_tool_moves_the_page_with_the_pointer() {
     assert_eq!(page(&h) - grabbed, pointer - start, "the page stays where it was let go");
 }
 
+/// The app's own theme parses and every pinned colour keeps its contrast, light and dark, the app's own pins included.
+#[test]
+fn the_app_theme_parses_and_keeps_its_contrast() {
+    let theme = pdfcraft_ui_egui::app_theme().expect("the embedded theme parses");
+    let report = craft::theme::report::contrast_report(theme);
+    let mut modes = std::collections::BTreeSet::new();
+    for entry in &report {
+        modes.insert(entry.label());
+        assert!(entry.warnings.is_empty(), "{}: {:?}", entry.label(), entry.warnings);
+    }
+    assert!(modes.iter().any(|m| m.contains("light")) && modes.iter().any(|m| m.contains("dark")), "both modes are checked: {modes:?}");
+}
+
 #[test]
 fn required_fields_get_a_red_border_when_highlighting() {
     let _gpu = gpu();
@@ -1805,7 +1817,7 @@ fn required_fields_get_a_red_border_when_highlighting() {
     let at = egui::pos2(r.min.x + r.width() * (50.0 / 300.0) + 0.75, r.min.y + r.height() * (1.0 - 315.0 / 400.0));
     let img = h.render().expect("renders");
     let px = *img.get_pixel((at.x * ppp) as u32, (at.y * ppp) as u32);
-    let theme = craft::theme::builtins().iter().find(|theme| theme.id.as_str() == "craft.graphite").unwrap();
+    let theme = pdfcraft_ui_egui::app_theme().expect("the embedded theme parses");
     let appearance = craft::theme::Appearance {
         mode: craft::theme::Mode::Light,
         contrast: craft::theme::Contrast::Standard,
@@ -2262,7 +2274,7 @@ fn the_pages_panel_tools_act_on_the_selected_pages() {
     let rotations = |h: &Harness<'static, PdfCraftApp>| h.state().session.get(id).unwrap().info.pages.iter().map(|p| p.rotation).collect::<Vec<_>>();
     // The panel's Page tools menu, on the right-hand side of the window: its rows are the page commands.
     let tool = |h: &mut Harness<'static, PdfCraftApp>, command: &str| {
-        h.get_all_by_label("Panel Menu").find(|n| n.rect().left() > 1000.0).expect("Panel Menu in the Pages panel").click();
+        h.get_by_role_and_label(egui::accesskit::Role::Button, "Panel Menu").click();
         h.run_steps(2);
         h.get_by_label(pdfcraft_engine::commands::command(command).expect("a page command").label).click();
         h.run_steps(3);
@@ -2320,7 +2332,7 @@ fn the_pages_panel_tools_insert_from_a_file_and_extract() {
     let id = h.state().views[0].id;
     let count = |h: &Harness<'static, PdfCraftApp>| h.state().session.get(id).unwrap().info.pages.len();
     let tool = |h: &mut Harness<'static, PdfCraftApp>, command: &str| {
-        h.get_all_by_label("Panel Menu").find(|n| n.rect().left() > 1000.0).expect("Panel Menu in the Pages panel").click();
+        h.get_by_role_and_label(egui::accesskit::Role::Button, "Panel Menu").click();
         h.run_steps(2);
         h.get_by_label(pdfcraft_engine::commands::command(command).expect("a page command").label).click();
         h.run_steps(3);
@@ -2366,7 +2378,7 @@ fn the_pages_panel_tools_are_off_without_page_editing_permission() {
     let id = h.state().views[i].id;
     assert!(!h.state().session.get(id).unwrap().allows_assembly());
     // The panel's menu also holds the dock's rows, so it opens; its page tools are greyed out.
-    h.get_all_by_label("Panel Menu").find(|n| n.rect().left() > 1000.0).expect("Panel Menu in the Pages panel").click();
+    h.get_by_role_and_label(egui::accesskit::Role::Button, "Panel Menu").click();
     h.run_steps(3);
     let label = |command: &str| pdfcraft_engine::commands::command(command).expect("a page command").label;
     for command in ["page.insert_blank", "page.insert", "page.rotate_ccw", "page.rotate", "page.delete"] {
@@ -3123,7 +3135,7 @@ fn a_page_whose_content_was_cut_is_named_in_a_notice() {
     h.run_steps(2);
     assert_eq!(h.state().views[0].cut_pages(), [0]);
     assert!(h.state().views[0].page_errors().is_empty(), "a cut page still draws");
-    h.get_by_label_contains("Page 1 holds more content than PdfCraft can read");
+    h.get_by_label_contains("Page 1 holds more content than LePDF can read");
     // Automation counts pages from 1, as the notice does (review on #2113).
     let state = crate::control::ok(&mut h, &client, "ui.state", serde_json::json!({}));
     assert_eq!(state["active"]["cut_pages"], serde_json::json!([1]), "{state}");

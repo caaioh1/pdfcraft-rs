@@ -131,7 +131,12 @@ pub(crate) fn post_queued(app: &mut PdfCraftApp, ctx: &egui::Context) {
         if posted.contains(&notice) {
             continue;
         }
-        app.notices.post(ctx, &notice, &[]);
+        let card = app.notices.post(ctx, &notice, &[]);
+        if let Some((hint, shown)) = &mut app.tool_hint
+            && *hint == notice
+        {
+            *shown = card;
+        }
         posted.push(notice);
     }
     for request in std::mem::take(&mut app.progress_requests) {
@@ -159,6 +164,14 @@ pub(crate) fn texts(app: &mut PdfCraftApp, ctx: &egui::Context) -> Vec<String> {
 pub fn show(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
     let ctx = ui.ctx().clone();
     post_queued(app, &ctx);
+    // A placing hint left up once its tool is done is stale, and its card, above a window placing opened, takes that
+    // window's Escape.
+    if !matches!(app.quick_tool, crate::QuickTool::Field(_))
+        && let Some((_, card)) = app.tool_hint.take()
+        && let Some(card) = card
+    {
+        app.notices.remove(&ctx, card);
+    }
     let ends = app.notices.clone().show(ui).ends;
     for end in ends {
         route(app, &end);

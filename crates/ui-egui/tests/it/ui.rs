@@ -112,7 +112,7 @@ fn floating_quick_toolbar_refits_when_its_orientation_changes() {
 #[test]
 fn home_shows_welcome_and_tools() {
     let h = harness(|_| {});
-    h.get_by_label_contains("Welcome to PdfCraft");
+    h.get_by_label_contains("Welcome to LePDF");
     assert!(h.query_all_by_label("Organize pages").count() >= 2, "tool list + home card");
     // Home has no Open button of its own (the title bar's stays), as production's.
     assert!(h.query_all_by_role_and_label(egui::accesskit::Role::Button, "Open…").count() >= 1, "Open stays reachable");
@@ -292,7 +292,7 @@ fn home_removes_one_recent_file_or_clears_them_all() {
     // The menu delivers its action after closing; the next frame draws the empty list.
     h.run_steps(3);
     assert!(h.state().recent.is_empty(), "Clear empties the list");
-    h.get_by_label_contains("Files you open in PdfCraft appear here");
+    h.get_by_label_contains("Files you open in LePDF appear here");
     assert!(h.query_by_label("Clear Recent Files").is_none(), "and goes away with nothing left to clear");
 }
 
@@ -606,7 +606,7 @@ fn another_tab_coming_forward_puts_the_expanded_all_tools_away() {
     h.set_option("home", "").unwrap();
     h.run_steps(3);
     assert!(!h.state().all_tools_full);
-    h.get_by_label_contains("Welcome to PdfCraft");
+    h.get_by_label_contains("Welcome to LePDF");
     // Another document's tab.
     let mut h = harness(|app| {
         app.open_bytes(&egui::Context::default(), "one.pdf", None, FIXTURE.to_vec()).expect("fixture opens");
@@ -626,7 +626,7 @@ fn going_home_with_no_document_puts_the_expanded_all_tools_away() {
     h.set_option("home", "").unwrap();
     h.run_steps(3);
     assert!(!h.state().all_tools_full);
-    h.get_by_label_contains("Welcome to PdfCraft");
+    h.get_by_label_contains("Welcome to LePDF");
 }
 
 #[test]
@@ -720,18 +720,12 @@ fn closed_right_panel_stays_closed_for_a_document_asking_for_its_outline() {
 #[test]
 fn navigation_rail_toggles_between_right_and_left_and_persists() {
     let mut h = harness(|app| app.open_bytes(&egui::Context::default(), "fixture.pdf", None, FIXTURE.to_vec()).expect("fixture opens"));
-    assert_eq!(side(&mut h, "rail_side"), "right");
-    h.get_by_label("Dock navigation rail on Left").click();
-    h.run_steps(3);
     assert_eq!(side(&mut h, "rail_side"), "left");
+    h.get_by_label("Dock navigation rail on Right").click();
+    h.run_steps(3);
+    assert_eq!(side(&mut h, "rail_side"), "right");
     let saved = h.state().settings_snapshot();
     let mut h2 = harness(move |app| app.apply_settings(&saved));
-    assert_eq!(side(&mut h2, "rail_side"), "left");
-    h2.set_option("dialog", "preferences").unwrap();
-    h2.run_steps(3);
-    pick_preference(&mut h2, None, "Navigation rail side", "Right");
-    h2.get_by_label("OK").click();
-    h2.run_steps(3);
     assert_eq!(side(&mut h2, "rail_side"), "right");
     h2.set_option("dialog", "preferences").unwrap();
     h2.run_steps(3);
@@ -739,6 +733,12 @@ fn navigation_rail_toggles_between_right_and_left_and_persists() {
     h2.get_by_label("OK").click();
     h2.run_steps(3);
     assert_eq!(side(&mut h2, "rail_side"), "left");
+    h2.set_option("dialog", "preferences").unwrap();
+    h2.run_steps(3);
+    pick_preference(&mut h2, None, "Navigation rail side", "Right");
+    h2.get_by_label("OK").click();
+    h2.run_steps(3);
+    assert_eq!(side(&mut h2, "rail_side"), "right");
 }
 
 /// The view controls (page number, page stepping, zoom) can sit in a bar above the document instead of the rail
@@ -749,14 +749,14 @@ fn view_controls_move_to_a_bar_at_the_top_and_persist() {
     let mut h = harness(|app| app.open_bytes(&egui::Context::default(), "fixture.pdf", None, FIXTURE.to_vec()).expect("fixture opens"));
     assert_eq!(side(&mut h, "rail_controls"), "rail");
     // In the rail the dock-side buttons are there; the way back is not.
-    assert!(h.query_by_label("Dock navigation rail on Left").is_some());
+    assert!(h.query_by_label("Dock navigation rail on Right").is_some());
     assert!(h.query_by_label("Show navigation controls in the Rail").is_none());
     h.get_by_label("Show navigation controls at the Top").click();
     h.run_steps(3);
     assert_eq!(side(&mut h, "rail_controls"), "top");
     // In the bar the way back is there, the rail's side buttons are not, and the page controls are still on screen.
     assert!(h.query_by_label("Show navigation controls in the Rail").is_some());
-    assert!(h.query_by_label("Dock navigation rail on Left").is_none());
+    assert!(h.query_by_label("Dock navigation rail on Right").is_none());
     assert!(h.query_by_label("Current page").is_some(), "the page box is reachable in the top bar");
     let saved = h.state().settings_snapshot();
     let mut h2 = harness(move |app| {
@@ -1048,8 +1048,8 @@ fn tabs_shrink_to_fit_then_arrows_step_through_them_and_open_stays_in_sight() {
         }
     });
     let open = h.get_by_label("Open…").rect();
-    let discord = h.get_by_label("Discord").rect();
-    assert!(open.right() <= discord.left(), "Open {open:?} must not run under Discord {discord:?}");
+    let trailing = h.get_by_label("Keyboard shortcuts").rect();
+    assert!(open.right() <= trailing.left(), "Open {open:?} must not run under the title bar buttons {trailing:?}");
     let mut previous_right = f32::MIN;
     for i in 0..5 {
         let tab = h.get_by_role_and_label(egui::accesskit::Role::Tab, &name(i)).rect();
@@ -1057,22 +1057,22 @@ fn tabs_shrink_to_fit_then_arrows_step_through_them_and_open_stays_in_sight() {
         assert!(tab.right() <= open.left() + 0.5, "every tab fits before Open: {i} at {tab:?}, Open at {open:?}");
         previous_right = tab.right();
     }
-    // Seven and twenty tabs: Open stays in sight left of Discord.
+    // Seven and twenty tabs: Open stays in sight left of the title bar buttons.
     for i in 5..7 {
         let ctx_h = h.ctx.clone();
         h.state_mut().open_bytes(&ctx_h, &name(i), None, FIXTURE.to_vec()).unwrap();
     }
     h.run_steps(6);
-    let (open, discord) = (h.get_by_label("Open…").rect(), h.get_by_label("Discord").rect());
-    assert!(open.right() <= discord.left(), "Open {open:?} stays left of Discord {discord:?} with seven tabs");
+    let (open, trailing) = (h.get_by_label("Open…").rect(), h.get_by_label("Keyboard shortcuts").rect());
+    assert!(open.right() <= trailing.left(), "Open {open:?} stays left of the title bar buttons {trailing:?} with seven tabs");
     for i in 0..13 {
         let ctx_h = h.ctx.clone();
         h.state_mut().open_bytes(&ctx_h, &format!("more-{i:02}.pdf"), None, FIXTURE.to_vec()).unwrap();
     }
     h.run_steps(4);
     let open = h.get_by_label("Open…").rect();
-    let discord = h.get_by_label("Discord").rect();
-    assert!(open.left() > 0.0 && open.right() <= discord.left(), "Open {open:?} stays in sight left of Discord {discord:?}");
+    let trailing = h.get_by_label("Keyboard shortcuts").rect();
+    assert!(open.left() > 0.0 && open.right() <= trailing.left(), "Open {open:?} stays in sight left of the title bar buttons {trailing:?}");
 }
 
 #[test]
@@ -1169,7 +1169,8 @@ fn find_counts_matches_across_pages() {
         app.set_option(&egui::Context::default(), "find", "brown").unwrap();
     });
     crate::support::settle(&mut h);
-    h.get_by_label_contains("of 2");
+    let foot = crate::support::status_bar_top(&h);
+    h.query_all_by_label_contains("of 2").find(|n| n.rect().bottom() <= foot).expect("the find count");
     let v = &h.state().views[0];
     let f = v.find.as_ref().expect("find open");
     assert_eq!(f.matches.matches().iter().map(|m| m.page).collect::<Vec<_>>(), vec![0, 1]);
@@ -1965,7 +1966,7 @@ fn closing_the_last_active_tab_selects_the_previous_one_then_home() {
         assert!(app.session.get(ids[removed]).is_none());
     }
     assert_eq!(h.state().active, None);
-    h.get_by_label_contains("Welcome to PdfCraft");
+    h.get_by_label_contains("Welcome to LePDF");
 }
 
 #[test]
@@ -2358,7 +2359,8 @@ fn page_rail_value_is_centred_and_page_size_hint_fits() {
     };
     h.event(egui::Event::PointerMoved(area.left_bottom() + egui::vec2(80.0, -80.0)));
     h.run_steps(3);
-    let text = painted_text(&h).into_iter().find(|(s, _, _)| s == &size).expect("the page size is painted");
+    let foot = crate::support::status_bar_top(&h);
+    let text = painted_text(&h).into_iter().find(|(s, _, r)| s == &size && r.bottom() <= foot).expect("the page size is painted");
     assert!(!text.1 && area.contains_rect(text.2), "whole size {text:?} inside {area:?}");
 }
 
@@ -2366,9 +2368,10 @@ fn page_rail_value_is_centred_and_page_size_hint_fits() {
 /// being drawn under the page number field.
 #[test]
 fn short_window_rail_buttons_scroll_clear_of_page_navigation() {
-    // The rail starts on the right; the dock button moves it to the left.
-    for on_left in [false, true] {
-        let (width, height) = (1000.0, 560.0);
+    // The rail starts on the left; the dock button moves it to the right.
+    for on_left in [true, false] {
+        // 590: 560 points of window above the 30 point status bar.
+        let (width, height) = (1000.0, 590.0);
         let mut h = Harness::builder().with_size(egui::vec2(width, height)).build_eframe(move |cc| {
             crate::support::install_runtime(&cc.egui_ctx);
             {
@@ -2379,8 +2382,8 @@ fn short_window_rail_buttons_scroll_clear_of_page_navigation() {
             }
         });
         crate::support::settle(&mut h);
-        if on_left {
-            h.get_by_label("Dock navigation rail on Left").click();
+        if !on_left {
+            h.get_by_label("Dock navigation rail on Right").click();
             crate::support::settle(&mut h);
         }
         // The comfortable-density rail is 50 points wide.
@@ -2394,9 +2397,9 @@ fn short_window_rail_buttons_scroll_clear_of_page_navigation() {
         let dock_label = if on_left { "Dock navigation rail on Right" } else { "Dock navigation rail on Left" };
         let dock = rail(&h, dock_label);
         assert!(dock.top() >= page.bottom() && dock.bottom() <= height, "dock button {dock:?} stays below navigation and inside the window");
-        assert!(rail(&h, "Comments").bottom() <= page.top(), "the first button sits above the page field");
+        assert!(rail(&h, "Page thumbnails").bottom() <= page.top(), "the first button sits above the page field");
         assert!(rail(&h, "Tags").top() >= page.top(), "the window is short enough that the buttons must scroll");
-        let first = rail(&h, "Comments");
+        let first = rail(&h, "Page thumbnails");
         let over = first.center();
         h.event(egui::Event::PointerMoved(over));
         for _ in 0..8 {
@@ -2666,9 +2669,9 @@ fn clicking_blank_page_view_returns_keyboard_from_zoom() {
         app.open_bytes(&egui::Context::default(), "rail.pdf", None, FIXTURE.to_vec()).unwrap();
         app.set_option(&egui::Context::default(), "zoom", "50").unwrap();
     });
-    h.get_by_role_and_label(egui::accesskit::Role::SpinButton, "Zoom").focus();
+    crate::support::rail_zoom(&h, egui::accesskit::Role::SpinButton).focus();
     h.run_steps(3);
-    assert!(h.get_by_role_and_label(egui::accesskit::Role::SpinButton, "Zoom").is_focused(), "zoom keeps intentional focus without a click");
+    assert!(crate::support::rail_zoom(&h, egui::accesskit::Role::SpinButton).is_focused(), "zoom keeps intentional focus without a click");
     let (area, pages) = {
         let app = h.state();
         (app.views[0].viewport_rect(), app.views[0].visible_page_rects())
@@ -2683,7 +2686,7 @@ fn clicking_blank_page_view_returns_keyboard_from_zoom() {
     h.run_steps(1);
     h.drop_at(p);
     h.run_steps(3);
-    assert!(!h.get_by_role_and_label(egui::accesskit::Role::SpinButton, "Zoom").is_focused(), "the pasteboard click leaves the zoom editor");
+    assert!(!crate::support::rail_zoom(&h, egui::accesskit::Role::SpinButton).is_focused(), "the pasteboard click leaves the zoom editor");
     let before = h.state().views[0].view.zoom;
     h.key_press(egui::Key::ArrowDown);
     h.run_steps(3);
@@ -2691,4 +2694,23 @@ fn clicking_blank_page_view_returns_keyboard_from_zoom() {
     h.get_by_role_and_label(egui::accesskit::Role::TextInput, "Current page").focus();
     h.run_steps(3);
     assert!(h.get_by_role_and_label(egui::accesskit::Role::TextInput, "Current page").is_focused(), "other controls retain intentional focus");
+}
+
+/// The status bar at the window's foot reads the page position and holds a zoom field while a document is open, and
+/// is gone on Home.
+#[test]
+fn status_bar_shows_page_and_zoom_only_with_a_document() {
+    use egui::accesskit::Role;
+    let mut h = harness(|app| {
+        app.open_bytes(&egui::Context::default(), "status.pdf", None, FIXTURE.to_vec()).unwrap();
+    });
+    h.run_steps(4);
+    let bar = h.get_by_role_and_label(Role::Status, "Status").rect();
+    assert!(bar.top() > h.ctx.content_rect().center().y, "the status bar {bar:?} sits at the window's foot");
+    assert!(bar.contains_rect(h.get_by_label("Page 1 of 2").rect()), "the page position is in the bar");
+    assert!(h.get_all_by_role_and_label(Role::SpinButton, "Zoom").any(|zoom| bar.contains_rect(zoom.rect())), "a zoom field is in the bar");
+    h.state_mut().active = None;
+    h.run_steps(4);
+    assert!(h.query_by_role_and_label(Role::Status, "Status").is_none());
+    assert!(h.query_by_label("Page 1 of 2").is_none());
 }

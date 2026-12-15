@@ -145,6 +145,12 @@ pub fn app_with_clipboard(clipboard: RecordingClipboard) -> PdfCraftApp {
     PdfCraftApp::with_host(host(), services(clipboard))
 }
 
+/// Closes the Properties inspector, for a test that measures the page area at the width it had before the inspector
+/// took the end of the window.
+pub fn close_properties(app: &mut PdfCraftApp) {
+    pdfcraft_ui_egui::side_panels::command(app, false, &serde_json::json!({ "panel": "properties", "open": false })).expect("Properties closes");
+}
+
 /// An app built over `host`, with the tests' services: the one way a test gives the app a host, so
 /// jobs and picked files run when the test steps.
 /// Installs the framework runtime on a harness's context, as the app's window does, with a system
@@ -399,4 +405,33 @@ impl AppHarness for Harness<'_, PdfCraftApp> {
         let ctx = self.ctx.clone();
         self.state_mut().start_signing(&ctx, page, rect, field, certify);
     }
+}
+
+/// The mode bar's control `label`: a mode of the switch (a radio button), or the All tools button. Panels further
+/// down can carry the same names, so only the top bar's counts.
+pub fn mode_control<'a>(h: &'a Harness<'_, PdfCraftApp>, label: &'a str) -> egui_kittest::Node<'a> {
+    use egui::accesskit::Role;
+    use egui_kittest::kittest::Queryable as _;
+    let role = if label == "All tools" { Role::Button } else { Role::RadioButton };
+    h.get_all_by_role_and_label(role, label).find(|n| n.rect().bottom() < 120.0).expect("a mode bar control")
+}
+
+/// The widget labelled `label` below the mode bar, whose controls (Export, the modes) a dialog's buttons may share.
+pub fn outside_mode_bar<'a>(h: &'a Harness<'_, PdfCraftApp>, label: &'a str) -> egui_kittest::Node<'a> {
+    use egui_kittest::kittest::Queryable as _;
+    h.get_all_by_label(label).find(|n| n.rect().top() >= 120.0).expect("a widget below the mode bar")
+}
+
+/// The view controls' zoom field (`role` is its spin button or its combo box): the status bar at the window's foot
+/// holds one too, which is always the lower.
+pub fn rail_zoom<'a>(h: &'a Harness<'_, PdfCraftApp>, role: egui::accesskit::Role) -> egui_kittest::Node<'a> {
+    use egui_kittest::kittest::Queryable as _;
+    h.get_all_by_role_and_label(role, "Zoom").min_by(|a, b| a.rect().top().total_cmp(&b.rect().top())).expect("the view controls' zoom field")
+}
+
+/// The top of the status bar at the window's foot, which repeats the page position and the paper size; the window's
+/// foot when no status bar is shown.
+pub fn status_bar_top(h: &Harness<'_, PdfCraftApp>) -> f32 {
+    use egui_kittest::kittest::Queryable as _;
+    h.query_by_role_and_label(egui::accesskit::Role::Status, "Status").map_or(f32::INFINITY, |bar| bar.rect().top())
 }

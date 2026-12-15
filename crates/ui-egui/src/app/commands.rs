@@ -85,12 +85,7 @@ impl PdfCraftApp {
         if let Some(view) = self.active.and_then(|i| self.views.get_mut(i)) {
             view.organize = false;
         }
-        self.left = match mode {
-            Mode::Edit => LeftPanel::Tool("edit"),
-            Mode::Convert => LeftPanel::Tool("export"),
-            Mode::Sign => LeftPanel::Tool("fill_sign"),
-            _ => LeftPanel::AllTools,
-        };
+        self.left = crate::organize_panel::workspace_panel(mode);
     }
 
     /// Changes the workspace and the tool that goes with it. The mode bar (through

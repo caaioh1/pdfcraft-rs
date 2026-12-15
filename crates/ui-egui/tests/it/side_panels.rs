@@ -49,13 +49,29 @@ fn tools(h: &Harness<'static, PdfCraftApp>) -> egui::Rect {
     h.get_by_label("Expand all tools").rect()
 }
 
+/// Toward the page from the rail: +1 with the rail on the left, -1 with it on the right.
+fn toward_page(h: &Harness<'static, PdfCraftApp>) -> f32 {
+    if rail(h).center().x < WIDTH / 2.0 { 1.0 } else { -1.0 }
+}
+
+/// Whether the side panel lies beside the rail, between it and the middle of the window, on whichever edge the rail is.
+fn beside_rail(h: &Harness<'static, PdfCraftApp>) -> bool {
+    let (side, rail) = (side(h), rail(h));
+    if toward_page(h) > 0.0 {
+        side.left() > rail.right() && side.right() < WIDTH / 2.0
+    } else {
+        side.right() < rail.left() && side.left() > WIDTH / 2.0
+    }
+}
+
 /// The x of the dock divider next to the side panel, on its page side.
 fn divider_x(h: &Harness<'static, PdfCraftApp>) -> f32 {
-    let side_left = side(h).left();
+    let (side, dir) = (side(h), toward_page(h));
+    let page_edge = if dir > 0.0 { side.right() } else { side.left() };
     h.get_all_by_label("Resize panels")
         .map(|n| n.rect().center().x)
-        .filter(|x| *x < side_left && *x > WIDTH / 2.0)
-        .max_by(f32::total_cmp)
+        .filter(|x| (x - page_edge) * dir > 0.0 && (WIDTH / 2.0 - x) * dir > 0.0)
+        .min_by(|a, b| ((a - page_edge) * dir).total_cmp(&((b - page_edge) * dir)))
         .expect("the side panel has a divider")
 }
 
@@ -65,33 +81,34 @@ fn read_mode_shows_the_side_panel_without_tools() {
     h.set_option("mode", "read").unwrap();
     h.run_steps(4);
     assert!(h.query_by_label("Expand all tools").is_none());
-    assert!(side(&h).right() < rail(&h).left() && side(&h).left() > WIDTH / 2.0);
+    assert!(beside_rail(&h));
     // The rail closes and opens it there too.
     h.get_by_role_and_label(Role::Button, "Bookmarks").click();
     h.run_steps(4);
     assert!(h.query_by_label(NO_BOOKMARKS).is_none());
     h.get_by_role_and_label(Role::Button, "Bookmarks").click();
     h.run_steps(4);
-    assert!(side(&h).right() < rail(&h).left());
+    assert!(beside_rail(&h));
 }
 
 #[test]
 fn a_dragged_width_is_remembered_across_restarts() {
     let mut h = harness(|app| app.set_option(&egui::Context::default(), "panel", "bookmarks").unwrap());
     let before = divider_x(&h);
+    let dir = toward_page(&h);
     let edge = egui::pos2(before, side(&h).center().y);
     h.hover_at(edge);
     h.run_steps(1);
     h.drag_at(edge);
     h.run_steps(1);
     for i in 1..=4 {
-        h.hover_at(edge - egui::vec2(10.0 * i as f32, 0.0));
+        h.hover_at(edge + egui::vec2(10.0 * i as f32 * dir, 0.0));
         h.run_steps(1);
     }
-    h.drop_at(edge - egui::vec2(40.0, 0.0));
+    h.drop_at(edge + egui::vec2(40.0 * dir, 0.0));
     h.run_steps(3);
     let dragged = divider_x(&h);
-    assert!(dragged < before - 20.0, "dragging the divider left widens the panel: {before} -> {dragged}");
+    assert!((dragged - before) * dir > 20.0, "dragging the divider toward the page widens the panel: {before} -> {dragged}");
     let snapshot = h.state().settings_snapshot();
     let restored = harness(move |app| app.apply_settings(&snapshot));
     let after = divider_x(&restored);
@@ -147,7 +164,7 @@ fn the_open_button_on_the_tab_strip_is_in_the_interface_language() {
 
 /// Clicks the mode bar's tab for a workspace.
 fn click_mode_tab(h: &mut Harness<'static, PdfCraftApp>, label: &str) {
-    h.get_all_by_role_and_label(Role::Tab, label).find(|n| n.rect().bottom() < 120.0).expect("a mode tab").click();
+    crate::support::mode_control(h, label).click();
     h.run_steps(4);
 }
 
@@ -180,8 +197,8 @@ fn keyboard_and_accessibility_reopen_the_current_tool_panel() {
         h.get_by_role_and_label(Role::Button, "Close Edit a PDF").click();
         h.run_steps(4);
         assert!(!h.state().left_open());
-        let tab = h.get_all_by_role_and_label(Role::Tab, "Edit").find(|n| n.rect().bottom() < 120.0).expect("Edit mode tab");
-        assert_ne!(tab.accesskit_node().is_selected(), Some(true));
+        let tab = crate::support::mode_control(&h, "Edit");
+        assert_ne!(tab.accesskit_node().toggled(), Some(egui::accesskit::Toggled::True));
         if let Some(key) = key {
             tab.focus();
             h.run_steps(2);
@@ -192,7 +209,7 @@ fn keyboard_and_accessibility_reopen_the_current_tool_panel() {
         h.run_steps(4);
         h.get_by_role_and_label(Role::Button, "Close Edit a PDF");
         assert!(h.state().left_open());
-        let tab = h.get_all_by_role_and_label(Role::Tab, "Edit").find(|n| n.rect().bottom() < 120.0).expect("Edit mode tab");
-        assert_eq!(tab.accesskit_node().is_selected(), Some(true));
+        let tab = crate::support::mode_control(&h, "Edit");
+        assert_eq!(tab.accesskit_node().toggled(), Some(egui::accesskit::Toggled::True));
     }
 }

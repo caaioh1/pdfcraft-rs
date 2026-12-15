@@ -5325,7 +5325,7 @@ fn edit_delete_from_a_native_menu_under_the_full_screen_prompt_leaves_the_commen
 #[test]
 fn properties_dialog_makes_the_text_box_font_size_default() {
     let blue = [0.0, 0.47, 0.84];
-    let mut h = harness(|_| {});
+    let mut h = visible_page_harness(|_| {});
     let font_size_of_last = |h: &Harness<'static, PdfCraftApp>| {
         let s = h.state();
         let doc = s.session.get(s.views[0].id).unwrap();

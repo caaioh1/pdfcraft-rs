@@ -33,6 +33,7 @@ pub(crate) fn showing(app: &PdfCraftApp) -> bool {
 /// tab, as Acrobat goes back to the tool you came from, and All tools otherwise.
 pub(crate) fn workspace_panel(mode: crate::Mode) -> LeftPanel {
     match mode {
+        crate::Mode::Comment => LeftPanel::Tool("comment"),
         crate::Mode::Edit => LeftPanel::Tool("edit"),
         crate::Mode::Convert => LeftPanel::Tool("export"),
         crate::Mode::Sign => LeftPanel::Tool("fill_sign"),

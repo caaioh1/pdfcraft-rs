@@ -189,10 +189,11 @@ fn click_center(h: &mut Harness<'static, PdfCraftApp>, c: &ControlClient, widget
     h.run_steps(2);
 }
 
-/// Clicks the mode tab labelled `label` with the pointer.
-fn click_tab(h: &mut Harness<'static, PdfCraftApp>, c: &ControlClient, label: &str) {
-    let tab = ok(h, c, "ui.inspect", json!({ "query": label, "role": "Tab" }));
-    click_center(h, c, &tab["widgets"][0]);
+/// Clicks the mode bar control `label`: a mode of the switch, or the All tools button.
+fn click_mode(h: &mut Harness<'static, PdfCraftApp>, c: &ControlClient, label: &str) {
+    let role = if label == "All tools" { "Button" } else { "RadioButton" };
+    let control = ok(h, c, "ui.inspect", json!({ "query": label, "role": role }));
+    click_center(h, c, &control["widgets"][0]);
 }
 
 /// Scrolls the open drop-down list with the mouse wheel until the option `label` is shown, as a
@@ -388,8 +389,8 @@ fn control_button_focus_preserves_document_undo_redo_shortcuts() {
     let (mut h, c) = harness_pages(2);
     ok(&mut h, &c, "ui.focus", json!({"label": "Convert"}));
     ok(&mut h, &c, "ui.key", json!({"key": "Enter"}));
-    let tabs = ok(&mut h, &c, "ui.inspect", json!({"query": "All tools", "role": "Tab"}));
-    let id = tabs["widgets"][0]["id"].as_str().expect("the All tools mode tab");
+    let tabs = ok(&mut h, &c, "ui.inspect", json!({"query": "All tools", "role": "Button"}));
+    let id = tabs["widgets"][0]["id"].as_str().expect("the All tools mode button");
     ok(&mut h, &c, "ui.click", json!({"id": id}));
     assert!(h.ctx.egui_wants_keyboard_input());
     assert!(!h.ctx.text_edit_focused());
@@ -483,6 +484,8 @@ fn bookmark_titles_can_be_searched_over_control() {
         let _gpu = crate::gpu();
         h.render().unwrap().save(format!("{dir}/control-filtered-bookmarks.png")).unwrap();
     }
+    // The move to the chapter rewrites the status bar's page position; let that layout settle before the next click.
+    crate::support::settle(&mut h);
     ok(&mut h, &c, "ui.click", json!({ "label": "Clear" }));
     assert_eq!(search_text(&h), "", "Clear empties the Search field");
     h.get_by_label("Background");
@@ -944,7 +947,7 @@ fn japanese_controls_and_search_keep_command_ids() {
     ok(&mut h, &c, "ui.set", json!({ "key": "language", "value": "ja" }));
     assert_eq!(ok(&mut h, &c, "ui.state", json!({}))["language"], "ja");
     h.run_steps(2);
-    click_tab(&mut h, &c, "変換");
+    click_mode(&mut h, &c, "変換");
     assert_eq!(ok(&mut h, &c, "ui.state", json!({}))["mode"], "Convert");
 
     ok(&mut h, &c, "ui.command", json!({ "id": "app.preferences" }));
@@ -966,7 +969,7 @@ fn japanese_controls_and_search_keep_command_ids() {
     assert_eq!(ok(&mut h, &c, "ui.state", json!({}))["documents"][0]["name"], "doc.pdf");
     ok(&mut h, &c, "ui.set", json!({ "key": "language", "value": "en" }));
     h.run_steps(2);
-    click_tab(&mut h, &c, "All tools");
+    click_mode(&mut h, &c, "All tools");
     assert_eq!(ok(&mut h, &c, "ui.state", json!({}))["mode"], "AllTools");
 }
 
@@ -981,7 +984,7 @@ fn german_preferences_and_search_keep_command_ids() {
     let (mut h, c) = harness();
     ok(&mut h, &c, "ui.set", json!({ "key": "language", "value": "de" }));
     h.run_steps(2);
-    click_tab(&mut h, &c, "Konvertieren");
+    click_mode(&mut h, &c, "Konvertieren");
     assert_eq!(ok(&mut h, &c, "ui.state", json!({}))["mode"], "Convert");
     ok(&mut h, &c, "ui.command", json!({ "id": "app.preferences" }));
     h.run_steps(2);
@@ -1074,7 +1077,7 @@ fn preferences_menu_and_shortcut_allow_switching_interface_languages() {
     // the label.
     let (menu, preferences) = if h.ctx.os() == egui::os::OperatingSystem::Mac {
         let ja = pdfcraft_ui_egui::i18n::Lang::from_code("ja").unwrap();
-        ("PdfCraft", pdfcraft_ui_egui::i18n::tr(ja, "Settings…").trim_end_matches('…'))
+        ("LePDF", pdfcraft_ui_egui::i18n::tr(ja, "Settings…").trim_end_matches('…'))
     } else {
         ("編集", "環境設定")
     };
@@ -1341,7 +1344,7 @@ fn the_navigation_rail_and_modes_align_with_neighboring_controls() {
     let (h, _) = harness();
     let midpoint = |role, name| h.get_by_role_and_label(role, name).rect().center();
     let menu = midpoint(Role::MenuItem, "File");
-    let mode = midpoint(Role::Tab, "All tools");
+    let mode = midpoint(Role::Button, "All tools");
     assert!((menu.y - mode.y).abs() <= 2.0, "the modes and menus share a line: {menu:?}, {mode:?}");
     let pages = midpoint(Role::Button, "Page thumbnails");
     let zoom = midpoint(Role::Button, "Zoom in");
@@ -1984,7 +1987,8 @@ fn page_size_shows_while_the_pointer_is_in_the_bottom_left_quadrant() {
             let p = &s.session.get(s.views[0].id).unwrap().info.pages[0];
             s.units.size(f64::from(p.width), f64::from(p.height))
         };
-        h.query_by_label(&size).is_some()
+        let foot = crate::support::status_bar_top(h);
+        h.query_all_by_label(&size).any(|n| n.rect().bottom() <= foot)
     };
     let away = area.center() + egui::vec2(300.0, -200.0);
     h.event(egui::Event::PointerMoved(away));
@@ -2146,8 +2150,8 @@ fn accessible_labels_on_format_text_and_pin_dialog() {
     assert!(char_spin["count"].as_u64().unwrap() >= 1, "character spacing spin button has accessible label: {char_spin}");
 }
 
-/// Format text's size field keeps room for its value in the Tools pane at its default width, beside the colour well, the list
-/// buttons and the alignment menu (the field was 38 points, "tT" with no readable value, at production's 272).
+/// Format text's size field keeps room for its value in the Properties inspector at its default width, beside the colour well, the list
+/// buttons and the alignment menu (the field was 38 points, "tT" with no readable value, at production's 272), all inside the pane.
 #[test]
 fn format_text_size_field_keeps_room_for_its_value() {
     let (mut h, c) = harness();
@@ -2156,5 +2160,7 @@ fn format_text_size_field_keeps_room_for_its_value() {
     let size = h.get_by_label_contains("Font size").rect();
     assert!(size.width() >= 64.0, "the size field is {} wide: {size:?}", size.width());
     let align = h.get_by_label_contains("Alignment").rect();
-    assert!(align.max.x <= 330.0, "the alignment menu stays inside the pane: {align:?}");
+    // The pane starts a padding before its title.
+    let pane_left = h.get_all_by_label("Properties").map(|n| n.rect().left()).fold(f32::INFINITY, f32::min) - 16.0;
+    assert!(size.left() >= pane_left && align.max.x <= 1400.0, "the alignment menu stays inside the pane: {align:?}");
 }

@@ -196,11 +196,20 @@ pub struct Dock {
     /// Whether the rail's view controls (page number, page stepping, zoom, page display) sit in a bar above the
     /// document instead of in the rail.
     pub rail_controls_top: Option<bool>,
+    /// The layout generation `dock` and `rail_side` were saved in. Older ones (or none) give way to the new default once.
+    pub layout_version: Option<u32>,
 }
 
 impl Dock {
     /// The table's name in `config.toml`.
     pub const KEY: &'static str = "dock";
+    /// The current layout generation: 1 is the Grafite layout (rail at the start, Properties at the end).
+    pub const LAYOUT_VERSION: u32 = 1;
+
+    /// Whether the saved panel layout is from the current generation, so it is restored as saved.
+    pub fn current_layout(&self) -> bool {
+        self.layout_version.is_some_and(|version| version >= Self::LAYOUT_VERSION)
+    }
 }
 
 /// The recent files, how Home lists them and how many are kept.
@@ -738,15 +747,16 @@ pub fn import_json(text: &str) -> (PdfCraftSettings, Vec<SectionError>) {
         let saved_side = r.text("rail_side").and_then(|t| serde_json::from_str::<String>(&t).ok());
         let controls_top = r.bool("rail_controls_top");
         match r.text("dock") {
-            Some(workspace) => Dock { dock: Some(workspace), rail_side: saved_side, rail_controls_top: controls_top },
+            Some(workspace) => Dock { dock: Some(workspace), rail_side: saved_side, rail_controls_top: controls_top, layout_version: None },
             // Settings from before the dock keep their panels in `side_panels` or `docking`.
             None => match crate::side_panels::migrate(&Value::Object(root.clone())) {
                 Some(m) => Dock {
                     dock: serde_json::to_string(&m.workspace).ok(),
                     rail_side: serde_json::to_value(m.rail_side).ok().and_then(|v| v.as_str().map(str::to_string)),
                     rail_controls_top: controls_top,
+                    layout_version: None,
                 },
-                None => Dock { dock: None, rail_side: saved_side, rail_controls_top: controls_top },
+                None => Dock { dock: None, rail_side: saved_side, rail_controls_top: controls_top, layout_version: None },
             },
         }
     };

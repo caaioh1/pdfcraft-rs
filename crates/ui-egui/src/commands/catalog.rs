@@ -12,7 +12,7 @@ use craft::ui::runtime::commands::{
 };
 use pdfcraft_engine::commands::{self as engine, CommandSpec};
 
-use crate::menus::{self, CUT, DELETE, DOCUMENT, EXTRA, NO_RECENT, PANEL, PANELS, PASTE, QUIT, SELECT_ALL};
+use crate::menus::{self, CUT, DELETE, DOCUMENT, EXTRA, MODE, NO_RECENT, PANEL, PANELS, PASTE, QUIT, SELECT_ALL};
 use crate::{Mode, PdfCraftApp, QuickTool};
 use craft::pages::PageDisplay;
 use craft::theme::ModeChoice;
@@ -39,6 +39,7 @@ pub(crate) const CATALOG_ONLY: &[(&str, &str, &str)] = &[
     ("bookmark.expand_level", "Expand top-level bookmarks", "chevron_down"),
     ("layers.reset_visibility", "Reset to Initial Visibility", "layers"),
     (PANEL, "Side panel", "panel-right"),
+    (MODE, "Workspace mode", "layout_grid"),
     (DOCUMENT, "Switch to document", "file"),
     ("tool.group", "Tool group", "wrench"),
 ];
@@ -55,6 +56,7 @@ fn kind_of(id: &str) -> CommandKind {
         "view.layout.single" | "view.layout.two_up" => CommandKind::Radio { group: Some("layout".into()) },
         "view.theme.system" | "view.theme.light" | "view.theme.dark" => CommandKind::Radio { group: Some("theme".into()) },
         PANEL => CommandKind::Radio { group: Some("panel".into()) },
+        MODE => CommandKind::Radio { group: Some("mode".into()) },
         "view.continuous"
         | "view.page_gaps"
         | "view.layout.cover"
@@ -151,6 +153,7 @@ pub(crate) fn command_input(app: &mut PdfCraftApp, ctx: &egui::Context) -> Comma
     commands.extend((0..app.recent.len()).map(|index| CommandRef::with_params("file.open_recent", serde_json::json!({ "index": index }))));
     commands.extend((0..app.views.len()).map(|index| CommandRef::with_params(DOCUMENT, serde_json::json!({ "index": index }))));
     commands.extend(PANELS.iter().map(|(_, name, _)| CommandRef::with_params(PANEL, serde_json::json!({ "panel": name }))));
+    commands.extend(Mode::NAMES.iter().map(|(mode, _)| menus::mode_command(*mode)));
     let mut states = CommandStates::new();
     for command in commands {
         let state = state_of(app, ctx, &command, gated);
@@ -238,6 +241,7 @@ fn enabled(app: &PdfCraftApp, ctx: &egui::Context, command: &CommandRef) -> bool
         SELECT_ALL | DELETE => has_doc || app.combine_showing() && !app.combine_draft.is_empty(),
         id if id.starts_with("view.zoom.") || id.starts_with("view.rotate.") => has_doc,
         PANEL => menus::panel(command).is_some(),
+        MODE => menus::mode(command).is_some(),
         id => enabled_id(id),
     }
 }
@@ -262,6 +266,7 @@ fn checked(app: &PdfCraftApp, command: &CommandRef) -> Option<bool> {
         "view.theme.light" => app.theme_preference == ModeChoice::Light,
         "view.theme.dark" => app.theme_preference == ModeChoice::Dark,
         PANEL => menus::panel(command).is_some_and(|p| app.right() == Some(p)),
+        MODE => menus::mode(command).is_some_and(|m| app.mode == m),
         _ => return None,
     })
 }

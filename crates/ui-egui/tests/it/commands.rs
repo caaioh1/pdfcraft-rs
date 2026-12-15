@@ -13,7 +13,7 @@ use craft::host::{Picked, ScriptedFiles};
 use egui::os::OperatingSystem;
 use egui::{Key, Modifiers};
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT as _, Queryable};
 use pdfcraft_engine::commands::COMMANDS;
 use pdfcraft_ui_egui::PdfCraftApp;
 use serde_json::json;
@@ -744,4 +744,20 @@ fn command_w_closes_empty_macos_window_but_not_an_empty_windows_window() {
         h.step();
         assert_eq!(close_requested(&h), should_close, "{os:?}: only an empty macOS window should close");
     }
+}
+
+/// `view.mode` switches the workspace as the mode bar does, and the bar's switch offers every
+/// mode it has, with the one in force picked.
+#[test]
+fn the_mode_command_enters_comment_and_the_switch_offers_every_mode() {
+    let mut h = harness();
+    support::fire_menu(&mut h, craft::keymap::CommandRef::with_params("view.mode", json!({ "mode": "comment" })));
+    h.run_steps(2);
+    assert_eq!(h.state().mode, pdfcraft_ui_egui::Mode::Comment);
+    assert_eq!(h.state().left, pdfcraft_ui_egui::LeftPanel::Tool("comment"));
+    for label in ["Read", "Comment", "Edit", "Convert", "Sign"] {
+        let picked = support::mode_control(&h, label).accesskit_node().toggled() == Some(egui::accesskit::Toggled::True);
+        assert_eq!(picked, label == "Comment", "{label} is picked only while it is the mode");
+    }
+    support::mode_control(&h, "All tools");
 }

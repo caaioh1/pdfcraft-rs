@@ -127,6 +127,10 @@ impl PdfCraftApp {
                     "tags" => Some(RightPanel::Tags),
                     "search" => Some(RightPanel::Search),
                     "compare" => Some(RightPanel::Compare),
+                    // The inspector is not a side panel: it opens at its own place and the side panel stays as it is.
+                    "properties" => {
+                        return crate::side_panels::command(self, false, &serde_json::json!({ "panel": "properties", "open": true })).map(drop);
+                    }
                     "none" => None,
                     other => return Err(format!("unknown panel {other}")),
                 };
@@ -142,7 +146,7 @@ impl PdfCraftApp {
                 }
             }
             ("default-mode", _) => {
-                self.default_mode = Mode::parse(value).ok_or("default-mode must be all, read, edit, convert or sign")?;
+                self.default_mode = Mode::parse(value).ok_or("default-mode must be all, read, comment, edit, convert or sign")?;
             }
             ("form-reminder", _) => {
                 self.show_form_field_reminder = match value {

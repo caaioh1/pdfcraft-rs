@@ -148,7 +148,7 @@ impl PdfCraftApp {
         let mark = if dirty { " •" } else { "" };
         let titled = |name: Option<String>| {
             name.or_else(|| self.combine_showing().then(|| tl!("Combine files").to_owned()))
-                .map_or_else(|| "PdfCraft".to_owned(), |name| format!("{name}{mark} — PdfCraft"))
+                .map_or_else(|| crate::brand::NAME.to_owned(), |name| format!("{name}{mark} — {}", crate::brand::NAME))
         };
         let title = titled(front.and_then(|i| crate::canvas::tab_label(self, i)));
         // The web page's title is what an embedding host reads to tell which file opened, so it
@@ -286,11 +286,11 @@ impl PdfCraftApp {
             preferences: None,
             shortcuts: None,
             panes: Default::default(),
-            dock: std::sync::Arc::new(side_panels::default_workspace(craft::behavior::DockSide::End)),
+            dock: std::sync::Arc::new(side_panels::default_workspace(craft::behavior::DockSide::Start)),
             dock_specs: Default::default(),
             dock_shown: Default::default(),
             command_states: Default::default(),
-            rail_side: craft::behavior::DockSide::End,
+            rail_side: craft::behavior::DockSide::Start,
             rail_controls_top: false,
             session: Session::new(),
             status_captions_lang: None,
@@ -317,7 +317,7 @@ impl PdfCraftApp {
             left: LeftPanel::AllTools,
             last_right: RightPanel::Comments,
             notice_inset: 0.0,
-            toolbar_tools_open: true,
+            toolbar_page_left: side_panels::TOOLS_WIDTH,
             default_tools_width: crate::panels::side_panels::TOOLS_WIDTH,
             right_before_read: None,
             comments_panel_closed: false,
@@ -421,6 +421,7 @@ impl PdfCraftApp {
             script_messages_dropped: 0,
             script_shown: None,
             posted_notices: Vec::new(),
+            tool_hint: None,
             last_edit_refusal: None,
             notices: craft::ui::notices::NoticeCenter::new(),
             progress_requests: Vec::new(),
@@ -550,7 +551,6 @@ impl PdfCraftApp {
             pending_urls: Vec::new(),
             startup_superseded: false,
             startup_files: Vec::new(),
-            community_card_closed: false,
             embedded: false,
             renderer: None,
             build_commit: None,
@@ -623,7 +623,9 @@ impl PdfCraftApp {
             .scale(Scale::new(crate::ui_scale::zoom(self.ui_scale, system, native)))
             // Wheel notches scale through the canvas's wheel line; touchpad points through this gain (#1904).
             .wheel_speed(WheelSpeed::new(1.0, self.scroll_speed.touchpad_gain()));
-        if let Ok(theme) = craft::theme::ThemeId::parse("craft.graphite") {
+        if let Some(def) = crate::app_theme() {
+            root = root.library_theme(Arc::clone(def));
+        } else if let Ok(theme) = craft::theme::ThemeId::parse("craft.graphite") {
             root.set_theme(theme);
         }
         root.sizes = Arc::clone(sizes);
@@ -696,7 +698,7 @@ impl PdfCraftApp {
 
     /// Notify with a static message in the UI language.
     pub fn notify_tr(&mut self, text: &str) {
-        self.notify(tl!(text).to_string());
+        self.notify(crate::brand::named(tl!(text)));
     }
 
     /// Notify with an error's own text. Engine and OS messages are not translated: matching their
@@ -707,7 +709,7 @@ impl PdfCraftApp {
 
     /// Notify with a `{name}`-style template in the UI language (placeholders filled once).
     pub fn notify_fmt(&mut self, template: &str, args: &[(&str, &str)]) {
-        self.notify(i18n::fmt(tl!(template), args));
+        self.notify(i18n::fmt(&crate::brand::named(tl!(template)), args));
     }
 
     /// `true` while any open document still waits for page renders (used by headless capture).

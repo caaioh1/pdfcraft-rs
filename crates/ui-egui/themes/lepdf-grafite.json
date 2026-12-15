@@ -1,0 +1,92 @@
+{
+  "schema": "craft-design-theme",
+  "schema_version": 1,
+  "id": "lepdf.grafite",
+  "name": "Grafite",
+  "version": 1,
+  "variants": "both",
+  "contrast_intent": "standard",
+  "seeds": {
+    "accent": "#7c8cff",
+    "neutral": "#1c1d21",
+    "status": {
+      "bad": "#ff6259",
+      "good": "#3fd6b8",
+      "info": "#7c8cff",
+      "warn": "#ffc14d"
+    }
+  },
+  "shape": null,
+  "light": {
+    "accent.solid": "#4453d6",
+    "line.border": "#d9dae0",
+    "line.focus": "#4453d6",
+    "state.selected": "#e3e6ff",
+    "surface.background": "#e4e5ea",
+    "surface.panel": "#f6f6f8",
+    "surface.raised": "#ffffff",
+    "text.muted": "#5e616b",
+    "text.normal": "#1c1d21",
+    "text.on_accent": "#ffffff"
+  },
+  "dark": {
+    "accent.solid": "#7c8cff",
+    "line.border": "#2e2f36",
+    "line.focus": "#7c8cff",
+    "state.selected": "#2e3050",
+    "surface.background": "#141518",
+    "surface.panel": "#1c1d21",
+    "surface.raised": "#2a2b31",
+    "text.muted": "#a3a6af",
+    "text.normal": "#ecedf0",
+    "text.on_accent": "#0e0f12"
+  },
+  "apps": {
+    "pdfcraft": {
+      "light": {
+        "accent.soft": "#e3e6ff",
+        "accent.solid": "#4453d6",
+        "accent.text": "#3341c4",
+        "line.border": "#d9dae0",
+        "line.divider": "#e4e5ea",
+        "state.hover": "#e9eaef",
+        "state.pressed": "#dfe0e6",
+        "state.selected": "#e3e6ff",
+        "surface.background": "#e4e5ea",
+        "surface.canvas": "#dcdee4",
+        "surface.chrome": "#f6f6f8",
+        "surface.panel": "#f6f6f8",
+        "surface.raised": "#ffffff",
+        "surface.sunken": "#ffffff",
+        "text.faint": "#5f626c",
+        "text.muted": "#5e616b",
+        "text.normal": "#1c1d21"
+      },
+      "dark": {
+        "accent.soft": "#2e3050",
+        "accent.solid": "#7c8cff",
+        "accent.text": "#9aa6ff",
+        "line.border": "#2e2f36",
+        "line.divider": "#26272d",
+        "state.hover": "#2a2b31",
+        "state.pressed": "#34353c",
+        "state.selected": "#2e3050",
+        "surface.background": "#141518",
+        "surface.canvas": "#101114",
+        "surface.chrome": "#1c1d21",
+        "surface.panel": "#1c1d21",
+        "surface.raised": "#2a2b31",
+        "surface.sunken": "#141518",
+        "text.faint": "#9a9da7",
+        "text.muted": "#a3a6af",
+        "text.normal": "#ecedf0",
+        "text.on_accent": "#0e0f12"
+      },
+      "high_contrast": {
+        "dark": {
+          "surface.raised": "#2a2b31"
+        }
+      }
+    }
+  }
+}

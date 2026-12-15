@@ -14,14 +14,33 @@
 #[cfg(not(target_arch = "wasm32"))]
 pub const UPDATE_APP: craft::update::app::App = craft::update::app::App {
     icon_png: Some(include_bytes!("../../../assets/app-icon/hicolor/128x128/apps/ai.storyteller.pdfcraft.png")),
-    accent: Some([0xb7, 0x02, 0x28]),
+    accent: Some([0x7c, 0x8c, 0xff]),
     // This fork: releases, and so updates, come from its own repository.
     repo: "caaioh1/pdfcraft-rs",
+    // `name` stays "PdfCraft": craft-update builds PdfCraft.app, the PdfCraftVersion key and
+    // SOFTWARE\PdfCraft from it. The MSI now registers the display name LePDF, so it is listed too.
+    former_names: &["PrintCraft", "LePDF"],
     ..craft::update::suite::PDFCRAFT
 };
 
-/// PdfCraft as the framework's services know it (the host, About, recovery).
-pub const APP_INFO: craft::host::AppInfo = craft::host::AppInfo { id: "pdfcraft", name: "PdfCraft", version: env!("CARGO_PKG_VERSION") };
+/// The app as the framework's services know it (the host, About, recovery). `name` is display-only
+/// there; `id` names the settings folder.
+pub const APP_INFO: craft::host::AppInfo = craft::host::AppInfo { id: "pdfcraft", name: brand::NAME, version: env!("CARGO_PKG_VERSION") };
+
+/// PdfCraft's own theme, Grafite (`themes/lepdf-grafite.json`), parsed once. `None` when the embedded file does not
+/// parse; the error is logged and the app falls back to the suite's Graphite.
+pub fn app_theme() -> Option<&'static std::sync::Arc<craft::theme::ThemeDef>> {
+    static THEME: std::sync::OnceLock<Option<std::sync::Arc<craft::theme::ThemeDef>>> = std::sync::OnceLock::new();
+    THEME
+        .get_or_init(|| match craft::theme::format::parse(include_bytes!("../themes/lepdf-grafite.json")) {
+            Ok(file) => Some(std::sync::Arc::new(file.theme)),
+            Err(e) => {
+                log::error!("the Grafite theme does not parse, using Graphite: {e}");
+                None
+            }
+        })
+        .as_ref()
+}
 
 /// Translate an English UI string into the current language (see [`i18n`]).
 macro_rules! tl {
@@ -318,9 +337,9 @@ pub struct PdfCraftApp {
     /// The height of the notice bars over the document, as the last pass drew them: the dock keeps the floating
     /// toolbar below them.
     pub(crate) notice_inset: f32,
-    /// Whether the Tools pane was in the dock when the floating toolbar was last placed: the toolbar follows the page area's
-    /// left edge as the pane closes and opens.
-    pub(crate) toolbar_tools_open: bool,
+    /// The page area's left edge when the floating toolbar was last placed: the toolbar follows that edge as the panels
+    /// beside it open, close and resize.
+    pub(crate) toolbar_page_left: f32,
     /// The last automatic Tools width, for preserving a user-resized dock.
     pub(crate) default_tools_width: f32,
     /// The right panel that was open when the user switched to Read mode, which starts with the
@@ -551,6 +570,8 @@ pub struct PdfCraftApp {
     pub(crate) script_shown: Option<js_ui::ScriptShown>,
     /// The notices posted since the last pass, which `notices::show` hands to the toast service.
     pub(crate) posted_notices: Vec<craft::ui::notices::PostedNotice>,
+    /// The field tool's placing hint and its card once posted, which leaves with the tool (`notices::show`).
+    pub(crate) tool_hint: Option<(craft::ui::notices::PostedNotice, Option<craft::ui::runtime::toast::ToastId>)>,
     /// The text of the last refused edit's notice, for a dialog that shows the refusal in place.
     pub(crate) last_edit_refusal: Option<String>,
     /// The notice center that posts them and shows the cards.
@@ -819,8 +840,6 @@ pub struct PdfCraftApp {
     /// host's file), held while a prompt, dialog or open is under way so that they don't take its
     /// place.
     pub(crate) startup_files: Vec<(String, std::sync::Arc<[u8]>)>,
-    /// The home screen's community card was closed; it comes back next launch (not remembered).
-    pub community_card_closed: bool,
     /// Embedded mode (web iframe with `?embedded`): hides external community links (#2490).
     pub embedded: bool,
     /// What draws the window, for the About window's Copy button (`GPU, name (backend, type)`); the host

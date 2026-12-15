@@ -393,9 +393,9 @@ fn an_open_form_editor_preserves_intentional_focus_in_another_control() {
     click_field(&mut h, "first", 0);
     h.event(egui::Event::Text("alpha".into()));
     h.run_steps(2);
-    h.get_by_role_and_label(egui::accesskit::Role::SpinButton, "Zoom").focus();
+    crate::support::rail_zoom(&h, egui::accesskit::Role::SpinButton).focus();
     h.run_steps(4);
-    assert!(h.get_by_role_and_label(egui::accesskit::Role::SpinButton, "Zoom").is_focused());
+    assert!(crate::support::rail_zoom(&h, egui::accesskit::Role::SpinButton).is_focused());
     let (area, pages) = {
         let app = h.state();
         (app.views[0].viewport_rect(), app.views[0].visible_page_rects())

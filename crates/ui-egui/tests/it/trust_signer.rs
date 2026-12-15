@@ -64,7 +64,7 @@ fn one_click_trust_stores_the_displayed_signer_not_the_embedded_root() {
         d.password = "test".into();
     }
     h.run_steps(2);
-    support::outside_menus(&h, "Sign").click();
+    support::outside_mode_bar(&h, "Sign").click();
     h.run_steps(6);
 
     // The signature validates as Unknown and carries a two-certificate chain whose top (the root)
