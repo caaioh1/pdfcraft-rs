@@ -570,6 +570,8 @@ pub struct PdfCraftApp {
     pub(crate) script_shown: Option<js_ui::ScriptShown>,
     /// The notices posted since the last pass, which `notices::show` hands to the toast service.
     pub(crate) posted_notices: Vec<craft::ui::notices::PostedNotice>,
+    /// The field tool's placing hint and its card once posted, which leaves with the tool (`notices::show`).
+    pub(crate) tool_hint: Option<(craft::ui::notices::PostedNotice, Option<craft::ui::runtime::toast::ToastId>)>,
     /// The text of the last refused edit's notice, for a dialog that shows the refusal in place.
     pub(crate) last_edit_refusal: Option<String>,
     /// The notice center that posts them and shows the cards.

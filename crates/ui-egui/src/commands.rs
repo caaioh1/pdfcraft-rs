@@ -1006,6 +1006,10 @@ impl PdfCraftApp {
                     "Click on the page to add a {tool}, or drag to set its size",
                     &[("tool", &crate::i18n::in_sentence(tl!(tool.label())))],
                 );
+                if let Some((_, Some(card))) = self.tool_hint.take() {
+                    self.notices.remove(ctx, card);
+                }
+                self.tool_hint = self.posted_notices.last().map(|hint| (hint.clone(), None));
             }
             "sign.fill.signature.remove" => self.signature = None,
             "sign.fill.initials.remove" => self.initials = None,
