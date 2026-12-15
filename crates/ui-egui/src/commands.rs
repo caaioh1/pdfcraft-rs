@@ -167,6 +167,14 @@ impl PdfCraftApp {
         }
     }
 
+    /// The mode bar's switch and the palette's mode rows (`view.mode`). Read keeps the tools panel
+    /// as it is, as View ▸ Read mode does; every other mode shows its own tools.
+    fn run_mode_command(&mut self, ctx: &egui::Context, command: &craft::keymap::CommandRef) {
+        if let Some(mode) = crate::menus::mode(command) {
+            self.switch_mode(ctx, mode, mode != Mode::Read);
+        }
+    }
+
     fn move_rail_controls(&mut self, ctx: &egui::Context, active: Option<usize>, top: bool) {
         if top != self.rail_controls_top {
             self.set_live_rail_controls_top(top);
@@ -290,6 +298,7 @@ impl PdfCraftApp {
                 }
             }
             crate::menus::PANEL => self.choose_right_panel(crate::menus::panel(&fired.command)),
+            crate::menus::MODE => self.run_mode_command(ctx, &fired.command),
             crate::menus::DOCUMENT => {
                 if let Some(i) = crate::menus::param_index(&fired.command).filter(|&i| i < self.views.len()) {
                     self.active = Some(i);

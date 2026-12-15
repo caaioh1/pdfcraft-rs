@@ -400,3 +400,18 @@ impl AppHarness for Harness<'_, PdfCraftApp> {
         self.state_mut().start_signing(&ctx, page, rect, field, certify);
     }
 }
+
+/// The mode bar's control `label`: a mode of the switch (a radio button), or the All tools button. Panels further
+/// down can carry the same names, so only the top bar's counts.
+pub fn mode_control<'a>(h: &'a Harness<'_, PdfCraftApp>, label: &'a str) -> egui_kittest::Node<'a> {
+    use egui::accesskit::Role;
+    use egui_kittest::kittest::Queryable as _;
+    let role = if label == "All tools" { Role::Button } else { Role::RadioButton };
+    h.get_all_by_role_and_label(role, label).find(|n| n.rect().bottom() < 120.0).expect("a mode bar control")
+}
+
+/// The widget labelled `label` below the mode bar, whose controls (Export, the modes) a dialog's buttons may share.
+pub fn outside_mode_bar<'a>(h: &'a Harness<'_, PdfCraftApp>, label: &'a str) -> egui_kittest::Node<'a> {
+    use egui_kittest::kittest::Queryable as _;
+    h.get_all_by_label(label).find(|n| n.rect().top() >= 120.0).expect("a widget below the mode bar")
+}

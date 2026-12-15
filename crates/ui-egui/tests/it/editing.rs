@@ -10455,16 +10455,16 @@ fn shown_on_its_page_only(h: &mut Harness<'static, PdfCraftApp>, plain: &image::
 
 /// Where a mode bar tab is, by its label.
 fn mode_tab(h: &Harness<'static, PdfCraftApp>, label: &str) -> egui::Rect {
-    h.get_all_by_role_and_label(Role::Tab, label).map(|n| n.rect()).find(|r| r.bottom() < 120.0).expect("a mode tab")
+    crate::support::mode_control(h, label).rect()
 }
 
 /// Hover each mode bar tab that page 1's text lies under after scrolling it up under the bar.
-/// With All tools closed the text lies under Edit, Convert and E-Sign.
+/// With All tools closed the text lies under Read, Comment and Edit.
 fn hover_mode_tabs(h: &mut Harness<'static, PdfCraftApp>, text: egui::Rect) {
     h.state_mut().views[0].view.go_to = Some(craft::pages::ui::GoTo::Top { page: 0, fraction: 0.5 });
     h.run_steps(4);
     let offset = h.state().views[0].page_screen_rect(0).expect("on screen").top();
-    for label in ["Edit", "Convert", "E-Sign"] {
+    for label in ["Read", "Comment", "Edit"] {
         let at = mode_tab(h, label).center();
         assert!(text.translate(egui::vec2(0.0, offset)).contains(at), "the text lies under {label}");
         h.hover_at(at);

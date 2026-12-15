@@ -577,6 +577,7 @@ fn mode_table<'a>() -> Table<'a, Mode> {
     vec![
         (Mode::AllTools, "all", tl!("All tools")),
         (Mode::Read, "read", tl!("Read")),
+        (Mode::Comment, "comment", tl!("Comment")),
         (Mode::Edit, "edit", tl!("Edit")),
         (Mode::Convert, "convert", tl!("Convert")),
         (Mode::Sign, "sign", tl!("E-Sign")),

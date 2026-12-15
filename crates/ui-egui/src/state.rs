@@ -9,21 +9,29 @@ pub enum Mode {
     #[serde(rename = "all")]
     AllTools,
     Read,
+    Comment,
     Edit,
     Convert,
     Sign,
 }
 
 impl Mode {
+    /// Every mode and its name: the serde name, the control channel's value and the `view.mode` parameter.
+    pub(crate) const NAMES: [(Self, &'static str); 6] = [
+        (Self::AllTools, "all"),
+        (Self::Read, "read"),
+        (Self::Comment, "comment"),
+        (Self::Edit, "edit"),
+        (Self::Convert, "convert"),
+        (Self::Sign, "sign"),
+    ];
+
     pub(crate) fn parse(value: &str) -> Option<Self> {
-        match value {
-            "all" => Some(Self::AllTools),
-            "read" => Some(Self::Read),
-            "edit" => Some(Self::Edit),
-            "convert" => Some(Self::Convert),
-            "sign" => Some(Self::Sign),
-            _ => None,
-        }
+        Self::NAMES.iter().find(|(_, name)| *name == value).map(|(mode, _)| *mode)
+    }
+
+    pub(crate) fn name(self) -> &'static str {
+        Self::NAMES.iter().find(|(mode, _)| *mode == self).map_or("all", |(_, name)| name)
     }
 }
 

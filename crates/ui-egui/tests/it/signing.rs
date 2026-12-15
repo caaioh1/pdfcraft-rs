@@ -167,14 +167,14 @@ fn sign_with_created_id(h: &mut Harness<'static, PdfCraftApp>, dir: &std::path::
     field(h, "Digital ID password").click();
     h.run_steps(1);
     field(h, "Digital ID password").type_text("nope");
-    support::outside_menus(h, "Sign").click();
+    support::outside_mode_bar(h, "Sign").click();
     h.run_steps(3);
     h.get_by_label("The password is incorrect.");
     h.state_mut().sign_draft.as_mut().unwrap().password = "secret12".into();
     field(h, "Reason").click();
     h.run_steps(1);
     field(h, "Reason").type_text("I approve");
-    support::outside_menus(h, "Sign").click();
+    support::outside_mode_bar(h, "Sign").click();
     h.run_steps(6);
 
     let s = h.state();
@@ -362,7 +362,7 @@ fn certifying_without_a_visible_signature() {
     h.get_by_role_and_label(egui::accesskit::Role::Dialog, "Certify as \"Test Signer EC\"");
     h.get_by_label("Permitted actions after certifying");
     h.state_mut().sign_draft.as_mut().unwrap().password = "test".into();
-    support::outside_menus(&h, "Sign").click();
+    support::outside_mode_bar(&h, "Sign").click();
     h.run_steps(6);
     let s = h.state();
     assert_eq!(s.sign_draft.as_ref().and_then(|d| d.error.clone()), None);
@@ -530,7 +530,7 @@ fn sign_the_empty_field(h: &mut Harness<'static, PdfCraftApp>) {
         d.password = "test".into();
     }
     h.run_steps(2);
-    support::outside_menus(h, "Sign").click();
+    support::outside_mode_bar(h, "Sign").click();
     h.run_steps(6);
 }
 
@@ -619,7 +619,7 @@ fn signing_an_xfa_box_runs_its_signing_scripts_in_the_app() {
         d.password = "test".into();
     }
     h.run_steps(2);
-    support::outside_menus(&h, "Sign").click();
+    support::outside_mode_bar(&h, "Sign").click();
     h.run_steps(6);
     // The signed file holds the preSign script's value; the postSign one waits to be saved.
     let signed = std::fs::read(dir.join("contract_signed.pdf")).unwrap();
@@ -689,7 +689,7 @@ fn the_fill_and_sign_signature_or_an_image_shows_in_a_digital_signature() {
     h.get_by_label("Fill & Sign signature").click();
     h.run_steps(2);
     assert_eq!(h.state().sign_draft.as_ref().unwrap().graphic, SignGraphic::FillSign);
-    support::outside_menus(&h, "Sign").click();
+    support::outside_mode_bar(&h, "Sign").click();
     h.run_steps(6);
     let s = h.state();
     assert_eq!(s.sign_draft.as_ref().and_then(|d| d.error.clone()), None);
@@ -705,7 +705,7 @@ fn the_fill_and_sign_signature_or_an_image_shows_in_a_digital_signature() {
     h.state_mut().sign_draft.as_mut().unwrap().graphic = SignGraphic::Image(image.clone());
     h.run_steps(2);
     h.get_by_label("Choose image…");
-    support::outside_menus(&h, "Sign").click();
+    support::outside_mode_bar(&h, "Sign").click();
     h.run_steps(6);
     let s = h.state();
     assert_eq!(s.sign_draft.as_ref().and_then(|d| d.error.clone()), None);
@@ -828,7 +828,7 @@ fn windows_store_identity_does_not_ask_for_a_file_password() {
     h.get_by_role_and_label(egui::accesskit::Role::Dialog, "Sign as \"Store signer\"");
     assert_eq!(h.query_all_by_label("Digital ID password").count(), 0);
     h.get_by_label("The key is in the Windows certificate store, which may ask to allow LePDF to use it.");
-    support::outside_menus(&h, "Sign").click();
+    support::outside_mode_bar(&h, "Sign").click();
     h.run_steps(3);
     assert!(h.state().sign_draft.is_some());
     assert!(h.state().sign_draft.as_ref().unwrap().error.as_ref().unwrap().contains("Windows certificate store"));
@@ -939,7 +939,7 @@ fn signing_preserves_destination_opening_attributes() {
     let d = h.state_mut().sign_draft.as_mut().unwrap();
     (d.selected, d.step, d.password) = (Some(entry), SignStep::SignAs, "test".into());
     h.run_steps(2);
-    support::outside_menus(&h, "Sign").click();
+    support::outside_mode_bar(&h, "Sign").click();
     h.run_steps(6);
     assert!(h.state().session.get(h.state().views[0].id).unwrap().signatures.iter().any(|s| s.signed));
     assert_eq!(xattr::get(&dest, "com.apple.LaunchServices.OpenWith").unwrap(), Some(b"existing binding".to_vec()));

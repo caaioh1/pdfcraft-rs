@@ -2585,7 +2585,7 @@ fn cancelling_the_lock_question_saves_nothing() {
 
 /// Where a mode bar tab is, by its label.
 fn mode_tab(h: &Harness<'static, PdfCraftApp>, label: &str) -> egui::Rect {
-    h.get_by_role_and_label(egui::accesskit::Role::Tab, label).rect()
+    crate::support::mode_control(h, label).rect()
 }
 
 /// Scroll the page until `what` lies across every mode bar tab.
@@ -2600,7 +2600,7 @@ fn scroll_under_mode_tabs(h: &mut Harness<'static, PdfCraftApp>, what: impl Fn(&
     h.state_mut().views[0].view.go_to_fraction(0, fraction);
     h.run_steps(4);
     let under = what(h);
-    for label in ["All tools", "Edit", "Convert", "E-Sign"] {
+    for label in ["All tools", "Read", "Comment", "Edit"] {
         let at = mode_tab(h, label).center();
         assert!(under.contains(at), "{under:?} lies under {label} at {at:?}");
     }
@@ -2620,14 +2620,14 @@ fn mode_tabs_keep_the_hand_over_a_type_box_scrolled_under_them() {
     h.event(egui::Event::Text("Ada Lovelace, Countess of Lovelace".into()));
     h.run_steps(3);
     scroll_under_mode_tabs(&mut h, type_box_rect);
-    let convert = mode_tab(&h, "Convert").center();
-    h.hover_at(convert);
+    let comment = mode_tab(&h, "Comment").center();
+    h.hover_at(comment);
     h.run_steps(1);
-    h.drag_at(convert);
+    h.drag_at(comment);
     h.run_steps(1);
-    h.drop_at(convert);
+    h.drop_at(comment);
     h.run_steps(3);
-    assert_eq!(h.state().mode, pdfcraft_ui_egui::Mode::Convert, "the tab takes the click, not the text box");
+    assert_eq!(h.state().mode, pdfcraft_ui_egui::Mode::Comment, "the mode takes the click, not the text box");
 }
 
 fn place_selected_text(h: &mut Harness<'static, PdfCraftApp>, text: &str) {

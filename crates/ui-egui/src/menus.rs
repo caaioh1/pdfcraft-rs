@@ -35,6 +35,8 @@ pub(crate) const NO_RECENT: &str = "file.no_recent";
 pub(crate) const DOCUMENT: &str = "window.document";
 /// A side panel, `{"panel": name}` ([`PANELS`]).
 pub(crate) const PANEL: &str = "view.panel";
+/// A workspace mode, `{"mode": name}` ([`crate::Mode::NAMES`]).
+pub(crate) const MODE: &str = "view.mode";
 const ACTUAL_SIZE: &str = "view.zoom.actual_size";
 const PAGE_LEVEL: &str = "view.zoom.page_level";
 const FIT_WIDTH: &str = "view.zoom.fit_width";
@@ -589,6 +591,16 @@ pub(crate) fn param_index(command: &CommandRef) -> Option<usize> {
 pub(crate) fn panel(command: &CommandRef) -> Option<RightPanel> {
     let name = command.params.get("panel").and_then(serde_json::Value::as_str)?;
     PANELS.iter().find(|(_, n, _)| *n == name).map(|(p, ..)| *p)
+}
+
+/// The workspace mode a [`MODE`] command names.
+pub(crate) fn mode(command: &CommandRef) -> Option<crate::Mode> {
+    command.params.get("mode").and_then(serde_json::Value::as_str).and_then(crate::Mode::parse)
+}
+
+/// The [`MODE`] command that switches to `mode`.
+pub(crate) fn mode_command(mode: crate::Mode) -> CommandRef {
+    CommandRef::with_params(MODE, serde_json::json!({ "mode": mode.name() }))
 }
 
 #[cfg(test)]

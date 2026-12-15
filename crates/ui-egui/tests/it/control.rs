@@ -189,10 +189,11 @@ fn click_center(h: &mut Harness<'static, PdfCraftApp>, c: &ControlClient, widget
     h.run_steps(2);
 }
 
-/// Clicks the mode tab labelled `label` with the pointer.
-fn click_tab(h: &mut Harness<'static, PdfCraftApp>, c: &ControlClient, label: &str) {
-    let tab = ok(h, c, "ui.inspect", json!({ "query": label, "role": "Tab" }));
-    click_center(h, c, &tab["widgets"][0]);
+/// Clicks the mode bar control `label`: a mode of the switch, or the All tools button.
+fn click_mode(h: &mut Harness<'static, PdfCraftApp>, c: &ControlClient, label: &str) {
+    let role = if label == "All tools" { "Button" } else { "RadioButton" };
+    let control = ok(h, c, "ui.inspect", json!({ "query": label, "role": role }));
+    click_center(h, c, &control["widgets"][0]);
 }
 
 /// Scrolls the open drop-down list with the mouse wheel until the option `label` is shown, as a
@@ -388,8 +389,8 @@ fn control_button_focus_preserves_document_undo_redo_shortcuts() {
     let (mut h, c) = harness_pages(2);
     ok(&mut h, &c, "ui.focus", json!({"label": "Convert"}));
     ok(&mut h, &c, "ui.key", json!({"key": "Enter"}));
-    let tabs = ok(&mut h, &c, "ui.inspect", json!({"query": "All tools", "role": "Tab"}));
-    let id = tabs["widgets"][0]["id"].as_str().expect("the All tools mode tab");
+    let tabs = ok(&mut h, &c, "ui.inspect", json!({"query": "All tools", "role": "Button"}));
+    let id = tabs["widgets"][0]["id"].as_str().expect("the All tools mode button");
     ok(&mut h, &c, "ui.click", json!({"id": id}));
     assert!(h.ctx.egui_wants_keyboard_input());
     assert!(!h.ctx.text_edit_focused());
@@ -944,7 +945,7 @@ fn japanese_controls_and_search_keep_command_ids() {
     ok(&mut h, &c, "ui.set", json!({ "key": "language", "value": "ja" }));
     assert_eq!(ok(&mut h, &c, "ui.state", json!({}))["language"], "ja");
     h.run_steps(2);
-    click_tab(&mut h, &c, "変換");
+    click_mode(&mut h, &c, "変換");
     assert_eq!(ok(&mut h, &c, "ui.state", json!({}))["mode"], "Convert");
 
     ok(&mut h, &c, "ui.command", json!({ "id": "app.preferences" }));
@@ -966,7 +967,7 @@ fn japanese_controls_and_search_keep_command_ids() {
     assert_eq!(ok(&mut h, &c, "ui.state", json!({}))["documents"][0]["name"], "doc.pdf");
     ok(&mut h, &c, "ui.set", json!({ "key": "language", "value": "en" }));
     h.run_steps(2);
-    click_tab(&mut h, &c, "All tools");
+    click_mode(&mut h, &c, "All tools");
     assert_eq!(ok(&mut h, &c, "ui.state", json!({}))["mode"], "AllTools");
 }
 
@@ -981,7 +982,7 @@ fn german_preferences_and_search_keep_command_ids() {
     let (mut h, c) = harness();
     ok(&mut h, &c, "ui.set", json!({ "key": "language", "value": "de" }));
     h.run_steps(2);
-    click_tab(&mut h, &c, "Konvertieren");
+    click_mode(&mut h, &c, "Konvertieren");
     assert_eq!(ok(&mut h, &c, "ui.state", json!({}))["mode"], "Convert");
     ok(&mut h, &c, "ui.command", json!({ "id": "app.preferences" }));
     h.run_steps(2);
@@ -1341,7 +1342,7 @@ fn the_navigation_rail_and_modes_align_with_neighboring_controls() {
     let (h, _) = harness();
     let midpoint = |role, name| h.get_by_role_and_label(role, name).rect().center();
     let menu = midpoint(Role::MenuItem, "File");
-    let mode = midpoint(Role::Tab, "All tools");
+    let mode = midpoint(Role::Button, "All tools");
     assert!((menu.y - mode.y).abs() <= 2.0, "the modes and menus share a line: {menu:?}, {mode:?}");
     let pages = midpoint(Role::Button, "Page thumbnails");
     let zoom = midpoint(Role::Button, "Zoom in");

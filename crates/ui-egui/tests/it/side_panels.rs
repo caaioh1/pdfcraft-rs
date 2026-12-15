@@ -147,7 +147,7 @@ fn the_open_button_on_the_tab_strip_is_in_the_interface_language() {
 
 /// Clicks the mode bar's tab for a workspace.
 fn click_mode_tab(h: &mut Harness<'static, PdfCraftApp>, label: &str) {
-    h.get_all_by_role_and_label(Role::Tab, label).find(|n| n.rect().bottom() < 120.0).expect("a mode tab").click();
+    crate::support::mode_control(h, label).click();
     h.run_steps(4);
 }
 
@@ -180,8 +180,8 @@ fn keyboard_and_accessibility_reopen_the_current_tool_panel() {
         h.get_by_role_and_label(Role::Button, "Close Edit a PDF").click();
         h.run_steps(4);
         assert!(!h.state().left_open());
-        let tab = h.get_all_by_role_and_label(Role::Tab, "Edit").find(|n| n.rect().bottom() < 120.0).expect("Edit mode tab");
-        assert_ne!(tab.accesskit_node().is_selected(), Some(true));
+        let tab = crate::support::mode_control(&h, "Edit");
+        assert_ne!(tab.accesskit_node().toggled(), Some(egui::accesskit::Toggled::True));
         if let Some(key) = key {
             tab.focus();
             h.run_steps(2);
@@ -192,7 +192,7 @@ fn keyboard_and_accessibility_reopen_the_current_tool_panel() {
         h.run_steps(4);
         h.get_by_role_and_label(Role::Button, "Close Edit a PDF");
         assert!(h.state().left_open());
-        let tab = h.get_all_by_role_and_label(Role::Tab, "Edit").find(|n| n.rect().bottom() < 120.0).expect("Edit mode tab");
-        assert_eq!(tab.accesskit_node().is_selected(), Some(true));
+        let tab = crate::support::mode_control(&h, "Edit");
+        assert_eq!(tab.accesskit_node().toggled(), Some(egui::accesskit::Toggled::True));
     }
 }
