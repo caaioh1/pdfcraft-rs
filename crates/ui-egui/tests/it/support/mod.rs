@@ -415,3 +415,17 @@ pub fn outside_mode_bar<'a>(h: &'a Harness<'_, PdfCraftApp>, label: &'a str) -> 
     use egui_kittest::kittest::Queryable as _;
     h.get_all_by_label(label).find(|n| n.rect().top() >= 120.0).expect("a widget below the mode bar")
 }
+
+/// The view controls' zoom field (`role` is its spin button or its combo box): the status bar at the window's foot
+/// holds one too, which is always the lower.
+pub fn rail_zoom<'a>(h: &'a Harness<'_, PdfCraftApp>, role: egui::accesskit::Role) -> egui_kittest::Node<'a> {
+    use egui_kittest::kittest::Queryable as _;
+    h.get_all_by_role_and_label(role, "Zoom").min_by(|a, b| a.rect().top().total_cmp(&b.rect().top())).expect("the view controls' zoom field")
+}
+
+/// The top of the status bar at the window's foot, which repeats the page position and the paper size; the window's
+/// foot when no status bar is shown.
+pub fn status_bar_top(h: &Harness<'_, PdfCraftApp>) -> f32 {
+    use egui_kittest::kittest::Queryable as _;
+    h.query_by_role_and_label(egui::accesskit::Role::Status, "Status").map_or(f32::INFINITY, |bar| bar.rect().top())
+}

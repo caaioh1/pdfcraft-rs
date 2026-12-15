@@ -1169,7 +1169,8 @@ fn find_counts_matches_across_pages() {
         app.set_option(&egui::Context::default(), "find", "brown").unwrap();
     });
     crate::support::settle(&mut h);
-    h.get_by_label_contains("of 2");
+    let foot = crate::support::status_bar_top(&h);
+    h.query_all_by_label_contains("of 2").find(|n| n.rect().bottom() <= foot).expect("the find count");
     let v = &h.state().views[0];
     let f = v.find.as_ref().expect("find open");
     assert_eq!(f.matches.matches().iter().map(|m| m.page).collect::<Vec<_>>(), vec![0, 1]);
@@ -2358,7 +2359,8 @@ fn page_rail_value_is_centred_and_page_size_hint_fits() {
     };
     h.event(egui::Event::PointerMoved(area.left_bottom() + egui::vec2(80.0, -80.0)));
     h.run_steps(3);
-    let text = painted_text(&h).into_iter().find(|(s, _, _)| s == &size).expect("the page size is painted");
+    let foot = crate::support::status_bar_top(&h);
+    let text = painted_text(&h).into_iter().find(|(s, _, r)| s == &size && r.bottom() <= foot).expect("the page size is painted");
     assert!(!text.1 && area.contains_rect(text.2), "whole size {text:?} inside {area:?}");
 }
 
@@ -2368,7 +2370,8 @@ fn page_rail_value_is_centred_and_page_size_hint_fits() {
 fn short_window_rail_buttons_scroll_clear_of_page_navigation() {
     // The rail starts on the right; the dock button moves it to the left.
     for on_left in [false, true] {
-        let (width, height) = (1000.0, 560.0);
+        // 590: 560 points of window above the 30 point status bar.
+        let (width, height) = (1000.0, 590.0);
         let mut h = Harness::builder().with_size(egui::vec2(width, height)).build_eframe(move |cc| {
             crate::support::install_runtime(&cc.egui_ctx);
             {
@@ -2666,9 +2669,9 @@ fn clicking_blank_page_view_returns_keyboard_from_zoom() {
         app.open_bytes(&egui::Context::default(), "rail.pdf", None, FIXTURE.to_vec()).unwrap();
         app.set_option(&egui::Context::default(), "zoom", "50").unwrap();
     });
-    h.get_by_role_and_label(egui::accesskit::Role::SpinButton, "Zoom").focus();
+    crate::support::rail_zoom(&h, egui::accesskit::Role::SpinButton).focus();
     h.run_steps(3);
-    assert!(h.get_by_role_and_label(egui::accesskit::Role::SpinButton, "Zoom").is_focused(), "zoom keeps intentional focus without a click");
+    assert!(crate::support::rail_zoom(&h, egui::accesskit::Role::SpinButton).is_focused(), "zoom keeps intentional focus without a click");
     let (area, pages) = {
         let app = h.state();
         (app.views[0].viewport_rect(), app.views[0].visible_page_rects())
@@ -2683,7 +2686,7 @@ fn clicking_blank_page_view_returns_keyboard_from_zoom() {
     h.run_steps(1);
     h.drop_at(p);
     h.run_steps(3);
-    assert!(!h.get_by_role_and_label(egui::accesskit::Role::SpinButton, "Zoom").is_focused(), "the pasteboard click leaves the zoom editor");
+    assert!(!crate::support::rail_zoom(&h, egui::accesskit::Role::SpinButton).is_focused(), "the pasteboard click leaves the zoom editor");
     let before = h.state().views[0].view.zoom;
     h.key_press(egui::Key::ArrowDown);
     h.run_steps(3);
@@ -2691,4 +2694,23 @@ fn clicking_blank_page_view_returns_keyboard_from_zoom() {
     h.get_by_role_and_label(egui::accesskit::Role::TextInput, "Current page").focus();
     h.run_steps(3);
     assert!(h.get_by_role_and_label(egui::accesskit::Role::TextInput, "Current page").is_focused(), "other controls retain intentional focus");
+}
+
+/// The status bar at the window's foot reads the page position and holds a zoom field while a document is open, and
+/// is gone on Home.
+#[test]
+fn status_bar_shows_page_and_zoom_only_with_a_document() {
+    use egui::accesskit::Role;
+    let mut h = harness(|app| {
+        app.open_bytes(&egui::Context::default(), "status.pdf", None, FIXTURE.to_vec()).unwrap();
+    });
+    h.run_steps(4);
+    let bar = h.get_by_role_and_label(Role::Status, "Status").rect();
+    assert!(bar.top() > h.ctx.content_rect().center().y, "the status bar {bar:?} sits at the window's foot");
+    assert!(bar.contains_rect(h.get_by_label("Page 1 of 2").rect()), "the page position is in the bar");
+    assert!(h.get_all_by_role_and_label(Role::SpinButton, "Zoom").any(|zoom| bar.contains_rect(zoom.rect())), "a zoom field is in the bar");
+    h.state_mut().active = None;
+    h.run_steps(4);
+    assert!(h.query_by_role_and_label(Role::Status, "Status").is_none());
+    assert!(h.query_by_label("Page 1 of 2").is_none());
 }

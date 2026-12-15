@@ -484,6 +484,8 @@ fn bookmark_titles_can_be_searched_over_control() {
         let _gpu = crate::gpu();
         h.render().unwrap().save(format!("{dir}/control-filtered-bookmarks.png")).unwrap();
     }
+    // The move to the chapter rewrites the status bar's page position; let that layout settle before the next click.
+    crate::support::settle(&mut h);
     ok(&mut h, &c, "ui.click", json!({ "label": "Clear" }));
     assert_eq!(search_text(&h), "", "Clear empties the Search field");
     h.get_by_label("Background");
@@ -1985,7 +1987,8 @@ fn page_size_shows_while_the_pointer_is_in_the_bottom_left_quadrant() {
             let p = &s.session.get(s.views[0].id).unwrap().info.pages[0];
             s.units.size(f64::from(p.width), f64::from(p.height))
         };
-        h.query_by_label(&size).is_some()
+        let foot = crate::support::status_bar_top(h);
+        h.query_all_by_label(&size).any(|n| n.rect().bottom() <= foot)
     };
     let away = area.center() + egui::vec2(300.0, -200.0);
     h.event(egui::Event::PointerMoved(away));

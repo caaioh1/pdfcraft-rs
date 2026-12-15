@@ -690,7 +690,8 @@ fn architectural_page_can_be_matched_at_100_percent() {
     h.action("paper.match");
     h.run_steps(1);
     h.get_by_label("PDF scale: 100.00%");
-    h.get_by_label("36.00 × 24.00 in");
+    let foot = crate::support::status_bar_top(&h);
+    h.query_all_by_label("36.00 × 24.00 in").find(|n| n.rect().bottom() <= foot).expect("the printer paper size");
     h.get_by_label("Printer paper and scaling may differ. Check driver settings.");
     assert_eq!(h.state().print_draft.paper_name(), "ARCH D (24 x 36 in)");
     let settings = h.state().print_draft.settings(1, &[]).unwrap();

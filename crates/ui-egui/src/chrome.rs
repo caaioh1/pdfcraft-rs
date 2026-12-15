@@ -1,15 +1,19 @@
 //! Window composition: the shell's title bar, mode bar, view rail, dock and page area.
 
 use craft::behavior::IconId;
+use craft::behavior::kurbo::Size;
 use craft::keymap::CommandRef;
 use craft::menu::ThemeChoice;
 use craft::theme::ModeChoice;
+use craft::ui::bars::{Bar, BarKind};
 use craft::ui::buttons::IconButton;
 use craft::ui::contract::{Bind, Outcome as _, Props as _, Show as _, ShowContainer as _};
+use craft::ui::display::{Divider, Text};
 use craft::ui::menu::{Menu, MenuItem};
 use craft::ui::popover::DropVeil;
 use craft::ui::runtime::env::WindowKey;
 use craft::ui::shell::{AppShell, Slot, TitleBar};
+use craft::ui::text::{ZoomField, ZoomScale};
 
 use crate::panes::Place;
 use crate::{PdfCraftApp, side_panels};
@@ -34,6 +38,9 @@ pub(crate) fn shell(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
     let fallback_rail = window_ui && !app.rail_controls_top && side_panels::rail_anchor(app).is_none();
     // The view controls in a bar above the document (#5240): the bar is its own row, so it never covers the page.
     let controls_bar = window_ui && app.rail_controls_top && app.active_ids().is_some() && !app.full_screen_document();
+    // The status bar belongs to a document: not on Home or the Combine files tab, and not while the document hides
+    // the window's interface or shows alone in full screen.
+    let status = window_ui && app.active_ids().is_some() && !app.combine_showing() && !app.full_screen_document();
     let out = AppShell::new(WindowKey::main())
         .toast_alignment(egui::Align2::CENTER_BOTTOM)
         .screen_mode(Bind::given(app.screen_mode))
@@ -57,10 +64,42 @@ pub(crate) fn shell(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
         .end(Slot::new("view-rail").visible(fallback_rail && app.rail_side == craft::behavior::DockSide::End), |ui, _, app: &mut PdfCraftApp| {
             view_rail::show(app, ui)
         })
+        .status(status, |ui, _, app: &mut PdfCraftApp| status_bar(app, ui))
         .body(|ui, _, app: &mut PdfCraftApp| window_body(app, ui))
         .show(ui, app);
     // PLAN: assumed `set_screen_mode(&mut self, ScreenMode)` (pdf-shell-w8)
     app.set_screen_mode(out.screen_mode);
+}
+
+/// The status bar of the active document: its page position, the current page's paper size and whether it has
+/// unsaved changes, with the zoom at the end. The bar is a polite live region, so a change of the saved state is
+/// announced.
+fn status_bar(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
+    let Some((index, id)) = app.active_ids() else { return };
+    let saved = if app.has_unsaved_work(index) { tl!("Unsaved changes") } else { tl!("All changes saved") };
+    let units = app.units;
+    let Some(doc) = app.session.get(id) else { return };
+    let Some(view) = app.views.get_mut(index) else { return };
+    let count = doc.info.pages.len();
+    let current = view.current();
+    let Some(page) = doc.info.pages.get(current) else { return };
+    let of = crate::i18n::fmt(crate::i18n::t("Page {p} of {n}"), &[("p", &(current + 1).to_string()), ("n", &count.to_string())]);
+    let paper = units.size(f64::from(page.width), f64::from(page.height));
+    let page_size = Size::new(f64::from(page.width.max(1.0)), f64::from(page.height.max(1.0)));
+    let _ = Bar::new(tl!("Status"), BarKind::Status)
+        .trailing(|ui, _| {
+            let field = ZoomField::new("Zoom", view.canvas_view(), page_size).scale(ZoomScale::Points).show(ui);
+            if let Some(edited) = field.view.committed() {
+                view.apply_canvas_view(edited);
+            }
+        })
+        .show(ui, |ui, _| {
+            Text::new(of.clone()).show(ui);
+            Divider::vertical().show(ui);
+            Text::new(paper.clone()).show(ui);
+            Divider::vertical().show(ui);
+            Text::new(saved).show(ui);
+        });
 }
 
 /// The dock, under the veil that shows files held over the window. Files dropped on the window open as

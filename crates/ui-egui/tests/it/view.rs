@@ -589,15 +589,14 @@ fn default_zoom_is_used_for_new_documents() {
 #[test]
 fn the_rail_zoom_field_sets_a_typed_zoom() {
     use egui::accesskit::Role;
-    use egui_kittest::kittest::Queryable;
     use pdfcraft_ui_egui::canvas::Fit;
     let mut h = harness(&[]);
     let type_zoom = |h: &mut Harness<'static, PdfCraftApp>, typed: &str, key: Key| {
-        h.get_by_role_and_label(Role::SpinButton, "Zoom").click();
+        crate::support::rail_zoom(h, Role::SpinButton).click();
         h.run_steps(2);
         h.key_press_modifiers(Modifiers::COMMAND, Key::A);
         h.run_steps(1);
-        h.get_by_role_and_label(Role::SpinButton, "Zoom").type_text(typed);
+        crate::support::rail_zoom(h, Role::SpinButton).type_text(typed);
         h.run_steps(1);
         h.key_press(key);
         h.run_steps(3);
@@ -615,7 +614,7 @@ fn the_rail_zoom_field_sets_a_typed_zoom() {
     h.state_mut().views[0].view.zoom = 2.0;
     h.run_steps(2);
     // The number field paints the percent unit separately from its accessible text value.
-    assert_eq!(h.get_by_role_and_label(Role::SpinButton, "Zoom").value().as_deref(), Some("200"));
+    assert_eq!(crate::support::rail_zoom(&h, Role::SpinButton).value().as_deref(), Some("200"));
 }
 
 /// A long document whose first twelve pages are numbered i, ii, …: the rail shows a label and a "page/count" position.
@@ -649,7 +648,7 @@ fn the_rail_page_box_and_position_fit_a_long_document() {
     let page_box = h.get_by_role_and_label(Role::TextInput, "Current page");
     assert_eq!(page_box.value().as_deref(), Some("1488"));
     // The box has the room of the zoom field under it, which holds "233" and its percent sign, so four digits fit.
-    let zoom = h.get_by_role_and_label(Role::SpinButton, "Zoom").rect();
+    let zoom = crate::support::rail_zoom(&h, Role::SpinButton).rect();
     assert!(page_box.rect().width() >= zoom.width() - 0.5, "page box {:?} narrower than zoom {zoom:?}", page_box.rect());
     // The position under it ("1500/1500") stays inside the window rather than running past the rail.
     let window = h.ctx.content_rect();

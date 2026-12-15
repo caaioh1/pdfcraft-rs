@@ -43,7 +43,8 @@ fn harness_saving(files: &Arc<ScriptedFiles>, out: &std::path::Path) -> Harness<
 
 fn harness_on(fixture: &[u8], files: Option<Arc<ScriptedFiles>>, path: Option<String>) -> Harness<'static, PdfCraftApp> {
     let fixture = fixture.to_vec();
-    let mut h = Harness::builder().with_size(egui::vec2(1400.0, 900.0)).build_eframe(move |cc| {
+    // 960: room above the 30 point status bar for what sits at the page's and the panels' foot.
+    let mut h = Harness::builder().with_size(egui::vec2(1400.0, 960.0)).build_eframe(move |cc| {
         crate::support::install_runtime(&cc.egui_ctx);
         {
             let mut app = match &files {
