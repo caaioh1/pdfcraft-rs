@@ -451,6 +451,10 @@ struct Texts {
     unwritable: String,
     date_help: String,
     date_custom_id: &'static str,
+    /// Rows that name the app, with its visible name ([`crate::brand::named`]).
+    reopen: String,
+    check_updates: String,
+    text_links_help: String,
 }
 
 impl Texts {
@@ -486,6 +490,11 @@ impl Texts {
                 &[("escape", "\\")],
             ),
             date_custom_id: "custom",
+            reopen: crate::brand::named(tl!("Reopen the files that were open when PdfCraft last closed")),
+            check_updates: crate::brand::named(tl!("Check for updates when PdfCraft starts")),
+            text_links_help: crate::brand::named(tl!(
+                "Only web (http, https) and email addresses open, and PdfCraft asks first, as for other links."
+            )),
         }
     }
 }
@@ -996,18 +1005,14 @@ impl Prefs<'_> {
         ];
         #[cfg(not(target_arch = "wasm32"))]
         {
-            rows.push(RowSpec::new(
-                "general.reopen",
-                tl!("Reopen the files that were open when PdfCraft last closed"),
-                RowKind::Bool(d.reopen_last_session),
-            ));
+            rows.push(RowSpec::new("general.reopen", &self.texts.reopen, RowKind::Bool(d.reopen_last_session)));
             rows.push(RowSpec::new(
                 "general.restore_view",
                 tl!("Restore the last view (page, zoom and page display) when a document is opened again"),
                 RowKind::Bool(d.restore_last_view),
             ));
             rows.push(RowSpec::new("general.reload", tl!("Reload documents when their files change on disk"), RowKind::Bool(d.reload_changed_files)));
-            rows.push(RowSpec::new("general.updates", tl!("Check for updates when PdfCraft starts"), RowKind::Bool(d.update_check_at_start)));
+            rows.push(RowSpec::new("general.updates", &self.texts.check_updates, RowKind::Bool(d.update_check_at_start)));
         }
         rows.push(RowSpec::new("general.secured_notice", tl!("Show a notice when a document is secured"), RowKind::Bool(d.show_secured_notice)));
         #[cfg(not(target_arch = "wasm32"))]
@@ -1073,7 +1078,7 @@ impl Prefs<'_> {
             RowSpec::new("view.zoom", tl!("Custom zoom (%)"), RowKind::int((v.zoom * 100.0).round() as i64, 8..=6400)),
             RowSpec::new("view.always", tl!("Always use my default zoom and page layout"), RowKind::Bool(d.always_default_view)),
             RowSpec::new("view.text_links", tl!("Open web and email addresses written in the page text"), RowKind::Bool(d.text_links))
-                .help(tl!("Only web (http, https) and email addresses open, and PdfCraft asks first, as for other links.")),
+                .help(&self.texts.text_links_help),
             choice_row("view.units", tl!("Units"), d.units, &unit_table()).help(tl!("For page sizes and margins.")),
             RowSpec::new("view.show_page_boxes", tl!("Show art, trim and bleed boxes"), RowKind::Bool(d.show_page_boxes))
                 .help(tl!("Box edge marks: bleed has one tick, trim has two, and art has three.")),

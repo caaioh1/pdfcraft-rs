@@ -18,7 +18,11 @@ use crate::{PdfCraftApp, RightPanel};
 pub(super) mod tab_context;
 
 /// The app's name in the menus the layouts write (About, Hide, Quit).
-pub(crate) const APP_NAME: &str = "PdfCraft";
+pub(crate) const APP_NAME: &str = crate::brand::NAME;
+
+/// ArtCraft's community links (its Discord and website): their commands stay registered for
+/// automation, but the menus, About and the title bar do not offer them.
+pub(crate) const ARTCRAFT_COMMUNITY: [&str; 2] = ["help.discord", "help.website"];
 
 /// Menu-only commands. The registry's commands keep their own ids.
 pub(crate) const CUT: &str = "edit.cut";
@@ -218,8 +222,7 @@ const SIGN: &[&str] = &[
     "sign.panel",
 ];
 const WINDOW: &[&str] = &["view.next_tab", "view.previous_tab"];
-const HELP: &[&str] =
-    &["help.shortcuts", SEP, "help.app_page", "help.github", "help.website", "help.discord", SEP, "help.check_updates", SEP, "help.about"];
+const HELP: &[&str] = &["help.shortcuts", SEP, "help.app_page", "help.github", SEP, "help.check_updates", SEP, "help.about"];
 
 /// Where the menu bar lists command `id`: the English titles of its menu and submenu, top menu first,
 /// as [`MenuBar`] builds them. The shortcuts window groups its rows by them. `None` for a command
@@ -626,6 +629,10 @@ mod tests {
         for spec in commands::COMMANDS.iter().filter(|s| s.menu.is_some()) {
             if spec.id == "file.open_recent" {
                 continue; // A submenu of the recent files.
+            }
+            if ARTCRAFT_COMMUNITY.contains(&spec.id) {
+                assert!(bar.find(&CommandRef::new(spec.id)).is_none(), "{} is left out of the menus", spec.id);
+                continue;
             }
             let it = item(&bar, &CommandRef::new(spec.id));
             let shortcut = spec.shortcut_for(crate::commands::mac_shortcuts(&ctx)).or((spec.id == "edit.copy").then_some(crate::commands::COPY));

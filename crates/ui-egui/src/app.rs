@@ -148,7 +148,7 @@ impl PdfCraftApp {
         let mark = if dirty { " •" } else { "" };
         let titled = |name: Option<String>| {
             name.or_else(|| self.combine_showing().then(|| tl!("Combine files").to_owned()))
-                .map_or_else(|| "PdfCraft".to_owned(), |name| format!("{name}{mark} — PdfCraft"))
+                .map_or_else(|| crate::brand::NAME.to_owned(), |name| format!("{name}{mark} — {}", crate::brand::NAME))
         };
         let title = titled(front.and_then(|i| crate::canvas::tab_label(self, i)));
         // The web page's title is what an embedding host reads to tell which file opened, so it
@@ -550,7 +550,6 @@ impl PdfCraftApp {
             pending_urls: Vec::new(),
             startup_superseded: false,
             startup_files: Vec::new(),
-            community_card_closed: false,
             embedded: false,
             renderer: None,
             build_commit: None,
@@ -698,7 +697,7 @@ impl PdfCraftApp {
 
     /// Notify with a static message in the UI language.
     pub fn notify_tr(&mut self, text: &str) {
-        self.notify(tl!(text).to_string());
+        self.notify(crate::brand::named(tl!(text)));
     }
 
     /// Notify with an error's own text. Engine and OS messages are not translated: matching their
@@ -709,7 +708,7 @@ impl PdfCraftApp {
 
     /// Notify with a `{name}`-style template in the UI language (placeholders filled once).
     pub fn notify_fmt(&mut self, template: &str, args: &[(&str, &str)]) {
-        self.notify(i18n::fmt(tl!(template), args));
+        self.notify(i18n::fmt(&crate::brand::named(tl!(template)), args));
     }
 
     /// `true` while any open document still waits for page renders (used by headless capture).

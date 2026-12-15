@@ -2,8 +2,8 @@
 # Regenerate the app icons from assets/app-icon/pdfcraft.svg and the Windows PDF file icon
 # from assets/app-icon/pdfcraft-document.svg. Both are master vectors.
 #
-# Needs: resvg (brew install resvg / cargo install resvg) and python3 (stdlib only, for the .ico).
-# On macOS, iconutil also writes the .icns. The outputs are committed, so building and packaging
+# Needs: resvg (brew install resvg / cargo install resvg) and python3 or py (stdlib only, for the
+# .ico, and for the .icns where iconutil, macOS only, is missing). The outputs are committed, so building and packaging
 # never need these tools. After running it, update the sha256 values in ATTRIBUTION.toml, then
 # `cargo xtask assets --write`.
 #
@@ -17,13 +17,19 @@ TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
 command -v resvg >/dev/null || { echo "error: resvg not found (brew install resvg)" >&2; exit 1; }
+# Windows ships a python3 stub that only opens the Store; fall back to the py launcher there.
+PY=python3
+python3 -c '' 2>/dev/null || PY=py
+# resvg is a native program: on Windows (Git Bash) it needs a drive path inside the SVG.
+HREF="$SVG"
+command -v cygpath >/dev/null && HREF="$(cygpath -m "$SVG")"
 
 # The master is a full-bleed 512 tile (rx=112): right for Windows and Linux. macOS icons follow
 # Apple's grid instead: an 824 px body centred on a transparent 1024 canvas.
 MAC="$TMP/macos.svg"
 {
   echo '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1024 1024">'
-  echo '<image x="100" y="100" width="824" height="824" xlink:href="'"$SVG"'"/>'
+  echo '<image x="100" y="100" width="824" height="824" xlink:href="'"$HREF"'"/>'
   echo '</svg>'
 } >"$MAC"
 
@@ -51,7 +57,7 @@ for name in pdfcraft pdfcraft-document; do
     render "$DIR/$name.svg" "$s" "$TMP/$name-$s.png"
     ICO_PNGS+=("$TMP/$name-$s.png")
   done
-  python3 - "$DIR/$name.ico" "${ICO_PNGS[@]}" <<'PY'
+  "$PY" - "$DIR/$name.ico" "${ICO_PNGS[@]}" <<'PY'
 import struct, sys
 out, pngs = sys.argv[1], sys.argv[2:]
 blobs = [open(p, "rb").read() for p in pngs]
@@ -66,16 +72,26 @@ open(out, "wb").write(head + entries + data)
 PY
 done
 
-# macOS .icns.
+# macOS .icns: iconutil on macOS, otherwise the same container written directly (PNG entries).
+SET="$TMP/pdfcraft.iconset"
+mkdir -p "$SET"
+for s in 16 32 128 256 512; do
+  render "$MAC" "$s" "$SET/icon_${s}x${s}.png"
+  render "$MAC" $((s * 2)) "$SET/icon_${s}x${s}@2x.png"
+done
 if command -v iconutil >/dev/null; then
-  SET="$TMP/pdfcraft.iconset"
-  mkdir -p "$SET"
-  for s in 16 32 128 256 512; do
-    render "$MAC" "$s" "$SET/icon_${s}x${s}.png"
-    render "$MAC" $((s * 2)) "$SET/icon_${s}x${s}@2x.png"
-  done
   iconutil -c icns -o "$DIR/pdfcraft.icns" "$SET"
 else
-  echo "warning: iconutil not found (macOS only); pdfcraft.icns not regenerated" >&2
+  "$PY" - "$DIR/pdfcraft.icns" "$SET" <<'PY'
+import os, struct, sys
+out, set_dir = sys.argv[1], sys.argv[2]
+types = [("ic07", "128x128"), ("ic08", "256x256"), ("ic09", "512x512"), ("ic10", "512x512@2x"),
+         ("ic11", "16x16@2x"), ("ic12", "32x32@2x"), ("ic13", "128x128@2x"), ("ic14", "256x256@2x")]
+body = b""
+for kind, name in types:
+    png = open(os.path.join(set_dir, "icon_" + name + ".png"), "rb").read()
+    body += kind.encode() + struct.pack(">I", 8 + len(png)) + png
+open(out, "wb").write(b"icns" + struct.pack(">I", 8 + len(body)) + body)
+PY
 fi
 echo "icons written to $DIR"

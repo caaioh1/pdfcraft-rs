@@ -268,9 +268,9 @@ fn engine_unavailable_text(engine: EngineChoice) -> Option<String> {
     let why = pdfcraft_engine::ocr::engine_unavailable_reason(engine)?;
     Some(match engine {
         EngineChoice::Tesseract => crate::i18n::t(&why).to_string(),
-        _ => tl!(
+        _ => crate::brand::named(tl!(
             "Text recognition isn't installed: its model files are missing. Reinstall PdfCraft, or set PDFCRAFT_MODELS to the folder that holds them."
-        )
+        ))
         .to_string(),
     })
 }

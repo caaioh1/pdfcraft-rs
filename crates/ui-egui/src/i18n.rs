@@ -681,8 +681,8 @@ pub fn command_label(text: &str) -> String {
 pub fn menu_label(id: &str, label: &str) -> String {
     let lang = current();
     match own_id(lang, id, label).then(|| lang.i18n().get(lang.lang, "@id", id)).flatten() {
-        Some(translated) => translated.to_owned(),
-        None => command_label(label),
+        Some(translated) => crate::brand::named(translated),
+        None => crate::brand::named(&command_label(label)),
     }
 }
 

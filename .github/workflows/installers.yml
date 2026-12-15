@@ -194,6 +194,6 @@ jobs:
         run: |
           gh release create "$GITHUB_REF_NAME" \
             --repo "$GITHUB_REPOSITORY" \
-            --title "PdfCraft $VERSION" \
-            --notes "Installers for this fork. Windows: run the .msi, which updates an installed PdfCraft in place and keeps its settings (unsigned: SmartScreen may warn). Mac: open the .dmg and drag PdfCraft to Applications (not notarized: the first time, right-click the app and choose Open). Checksums are in SHA256SUMS.txt." \
+            --title "LePDF $VERSION" \
+            --notes "Installers for this fork. Windows: run the .msi, which updates an installed LePDF (formerly PdfCraft) in place and keeps its settings (unsigned: SmartScreen may warn). Mac: open the .dmg and drag LePDF (PdfCraft.app) to Applications (not notarized: the first time, right-click the app and choose Open). Checksums are in SHA256SUMS.txt." \
             $(ls ./*.msi ./*.dmg ./*.zip 2>/dev/null) SHA256SUMS.txt

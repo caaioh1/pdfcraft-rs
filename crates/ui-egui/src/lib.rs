@@ -14,14 +14,18 @@
 #[cfg(not(target_arch = "wasm32"))]
 pub const UPDATE_APP: craft::update::app::App = craft::update::app::App {
     icon_png: Some(include_bytes!("../../../assets/app-icon/hicolor/128x128/apps/ai.storyteller.pdfcraft.png")),
-    accent: Some([0xb7, 0x02, 0x28]),
+    accent: Some([0x7c, 0x8c, 0xff]),
     // This fork: releases, and so updates, come from its own repository.
     repo: "caaioh1/pdfcraft-rs",
+    // `name` stays "PdfCraft": craft-update builds PdfCraft.app, the PdfCraftVersion key and
+    // SOFTWARE\PdfCraft from it. The MSI now registers the display name LePDF, so it is listed too.
+    former_names: &["PrintCraft", "LePDF"],
     ..craft::update::suite::PDFCRAFT
 };
 
-/// PdfCraft as the framework's services know it (the host, About, recovery).
-pub const APP_INFO: craft::host::AppInfo = craft::host::AppInfo { id: "pdfcraft", name: "PdfCraft", version: env!("CARGO_PKG_VERSION") };
+/// The app as the framework's services know it (the host, About, recovery). `name` is display-only
+/// there; `id` names the settings folder.
+pub const APP_INFO: craft::host::AppInfo = craft::host::AppInfo { id: "pdfcraft", name: brand::NAME, version: env!("CARGO_PKG_VERSION") };
 
 /// PdfCraft's own theme, Grafite (`themes/lepdf-grafite.json`), parsed once. `None` when the embedded file does not
 /// parse; the error is logged and the app falls back to the suite's Graphite.
@@ -834,8 +838,6 @@ pub struct PdfCraftApp {
     /// host's file), held while a prompt, dialog or open is under way so that they don't take its
     /// place.
     pub(crate) startup_files: Vec<(String, std::sync::Arc<[u8]>)>,
-    /// The home screen's community card was closed; it comes back next launch (not remembered).
-    pub community_card_closed: bool,
     /// Embedded mode (web iframe with `?embedded`): hides external community links (#2490).
     pub embedded: bool,
     /// What draws the window, for the About window's Copy button (`GPU, name (backend, type)`); the host
