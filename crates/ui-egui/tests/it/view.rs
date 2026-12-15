@@ -2274,7 +2274,7 @@ fn the_pages_panel_tools_act_on_the_selected_pages() {
     let rotations = |h: &Harness<'static, PdfCraftApp>| h.state().session.get(id).unwrap().info.pages.iter().map(|p| p.rotation).collect::<Vec<_>>();
     // The panel's Page tools menu, on the right-hand side of the window: its rows are the page commands.
     let tool = |h: &mut Harness<'static, PdfCraftApp>, command: &str| {
-        h.get_all_by_label("Panel Menu").find(|n| n.rect().left() > 1000.0).expect("Panel Menu in the Pages panel").click();
+        h.get_by_role_and_label(egui::accesskit::Role::Button, "Panel Menu").click();
         h.run_steps(2);
         h.get_by_label(pdfcraft_engine::commands::command(command).expect("a page command").label).click();
         h.run_steps(3);
@@ -2332,7 +2332,7 @@ fn the_pages_panel_tools_insert_from_a_file_and_extract() {
     let id = h.state().views[0].id;
     let count = |h: &Harness<'static, PdfCraftApp>| h.state().session.get(id).unwrap().info.pages.len();
     let tool = |h: &mut Harness<'static, PdfCraftApp>, command: &str| {
-        h.get_all_by_label("Panel Menu").find(|n| n.rect().left() > 1000.0).expect("Panel Menu in the Pages panel").click();
+        h.get_by_role_and_label(egui::accesskit::Role::Button, "Panel Menu").click();
         h.run_steps(2);
         h.get_by_label(pdfcraft_engine::commands::command(command).expect("a page command").label).click();
         h.run_steps(3);
@@ -2378,7 +2378,7 @@ fn the_pages_panel_tools_are_off_without_page_editing_permission() {
     let id = h.state().views[i].id;
     assert!(!h.state().session.get(id).unwrap().allows_assembly());
     // The panel's menu also holds the dock's rows, so it opens; its page tools are greyed out.
-    h.get_all_by_label("Panel Menu").find(|n| n.rect().left() > 1000.0).expect("Panel Menu in the Pages panel").click();
+    h.get_by_role_and_label(egui::accesskit::Role::Button, "Panel Menu").click();
     h.run_steps(3);
     let label = |command: &str| pdfcraft_engine::commands::command(command).expect("a page command").label;
     for command in ["page.insert_blank", "page.insert", "page.rotate_ccw", "page.rotate", "page.delete"] {

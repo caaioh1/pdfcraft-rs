@@ -145,6 +145,12 @@ pub fn app_with_clipboard(clipboard: RecordingClipboard) -> PdfCraftApp {
     PdfCraftApp::with_host(host(), services(clipboard))
 }
 
+/// Closes the Properties inspector, for a test that measures the page area at the width it had before the inspector
+/// took the end of the window.
+pub fn close_properties(app: &mut PdfCraftApp) {
+    pdfcraft_ui_egui::side_panels::command(app, false, &serde_json::json!({ "panel": "properties", "open": false })).expect("Properties closes");
+}
+
 /// An app built over `host`, with the tests' services: the one way a test gives the app a host, so
 /// jobs and picked files run when the test steps.
 /// Installs the framework runtime on a harness's context, as the app's window does, with a system

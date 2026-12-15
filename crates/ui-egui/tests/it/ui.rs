@@ -720,18 +720,12 @@ fn closed_right_panel_stays_closed_for_a_document_asking_for_its_outline() {
 #[test]
 fn navigation_rail_toggles_between_right_and_left_and_persists() {
     let mut h = harness(|app| app.open_bytes(&egui::Context::default(), "fixture.pdf", None, FIXTURE.to_vec()).expect("fixture opens"));
-    assert_eq!(side(&mut h, "rail_side"), "right");
-    h.get_by_label("Dock navigation rail on Left").click();
-    h.run_steps(3);
     assert_eq!(side(&mut h, "rail_side"), "left");
+    h.get_by_label("Dock navigation rail on Right").click();
+    h.run_steps(3);
+    assert_eq!(side(&mut h, "rail_side"), "right");
     let saved = h.state().settings_snapshot();
     let mut h2 = harness(move |app| app.apply_settings(&saved));
-    assert_eq!(side(&mut h2, "rail_side"), "left");
-    h2.set_option("dialog", "preferences").unwrap();
-    h2.run_steps(3);
-    pick_preference(&mut h2, None, "Navigation rail side", "Right");
-    h2.get_by_label("OK").click();
-    h2.run_steps(3);
     assert_eq!(side(&mut h2, "rail_side"), "right");
     h2.set_option("dialog", "preferences").unwrap();
     h2.run_steps(3);
@@ -739,6 +733,12 @@ fn navigation_rail_toggles_between_right_and_left_and_persists() {
     h2.get_by_label("OK").click();
     h2.run_steps(3);
     assert_eq!(side(&mut h2, "rail_side"), "left");
+    h2.set_option("dialog", "preferences").unwrap();
+    h2.run_steps(3);
+    pick_preference(&mut h2, None, "Navigation rail side", "Right");
+    h2.get_by_label("OK").click();
+    h2.run_steps(3);
+    assert_eq!(side(&mut h2, "rail_side"), "right");
 }
 
 /// The view controls (page number, page stepping, zoom) can sit in a bar above the document instead of the rail
@@ -749,14 +749,14 @@ fn view_controls_move_to_a_bar_at_the_top_and_persist() {
     let mut h = harness(|app| app.open_bytes(&egui::Context::default(), "fixture.pdf", None, FIXTURE.to_vec()).expect("fixture opens"));
     assert_eq!(side(&mut h, "rail_controls"), "rail");
     // In the rail the dock-side buttons are there; the way back is not.
-    assert!(h.query_by_label("Dock navigation rail on Left").is_some());
+    assert!(h.query_by_label("Dock navigation rail on Right").is_some());
     assert!(h.query_by_label("Show navigation controls in the Rail").is_none());
     h.get_by_label("Show navigation controls at the Top").click();
     h.run_steps(3);
     assert_eq!(side(&mut h, "rail_controls"), "top");
     // In the bar the way back is there, the rail's side buttons are not, and the page controls are still on screen.
     assert!(h.query_by_label("Show navigation controls in the Rail").is_some());
-    assert!(h.query_by_label("Dock navigation rail on Left").is_none());
+    assert!(h.query_by_label("Dock navigation rail on Right").is_none());
     assert!(h.query_by_label("Current page").is_some(), "the page box is reachable in the top bar");
     let saved = h.state().settings_snapshot();
     let mut h2 = harness(move |app| {
@@ -2368,8 +2368,8 @@ fn page_rail_value_is_centred_and_page_size_hint_fits() {
 /// being drawn under the page number field.
 #[test]
 fn short_window_rail_buttons_scroll_clear_of_page_navigation() {
-    // The rail starts on the right; the dock button moves it to the left.
-    for on_left in [false, true] {
+    // The rail starts on the left; the dock button moves it to the right.
+    for on_left in [true, false] {
         // 590: 560 points of window above the 30 point status bar.
         let (width, height) = (1000.0, 590.0);
         let mut h = Harness::builder().with_size(egui::vec2(width, height)).build_eframe(move |cc| {
@@ -2382,8 +2382,8 @@ fn short_window_rail_buttons_scroll_clear_of_page_navigation() {
             }
         });
         crate::support::settle(&mut h);
-        if on_left {
-            h.get_by_label("Dock navigation rail on Left").click();
+        if !on_left {
+            h.get_by_label("Dock navigation rail on Right").click();
             crate::support::settle(&mut h);
         }
         // The comfortable-density rail is 50 points wide.
@@ -2397,9 +2397,9 @@ fn short_window_rail_buttons_scroll_clear_of_page_navigation() {
         let dock_label = if on_left { "Dock navigation rail on Right" } else { "Dock navigation rail on Left" };
         let dock = rail(&h, dock_label);
         assert!(dock.top() >= page.bottom() && dock.bottom() <= height, "dock button {dock:?} stays below navigation and inside the window");
-        assert!(rail(&h, "Comments").bottom() <= page.top(), "the first button sits above the page field");
+        assert!(rail(&h, "Page thumbnails").bottom() <= page.top(), "the first button sits above the page field");
         assert!(rail(&h, "Tags").top() >= page.top(), "the window is short enough that the buttons must scroll");
-        let first = rail(&h, "Comments");
+        let first = rail(&h, "Page thumbnails");
         let over = first.center();
         h.event(egui::Event::PointerMoved(over));
         for _ in 0..8 {

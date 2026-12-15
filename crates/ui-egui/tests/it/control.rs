@@ -2150,8 +2150,8 @@ fn accessible_labels_on_format_text_and_pin_dialog() {
     assert!(char_spin["count"].as_u64().unwrap() >= 1, "character spacing spin button has accessible label: {char_spin}");
 }
 
-/// Format text's size field keeps room for its value in the Tools pane at its default width, beside the colour well, the list
-/// buttons and the alignment menu (the field was 38 points, "tT" with no readable value, at production's 272).
+/// Format text's size field keeps room for its value in the Properties inspector at its default width, beside the colour well, the list
+/// buttons and the alignment menu (the field was 38 points, "tT" with no readable value, at production's 272), all inside the pane.
 #[test]
 fn format_text_size_field_keeps_room_for_its_value() {
     let (mut h, c) = harness();
@@ -2160,5 +2160,7 @@ fn format_text_size_field_keeps_room_for_its_value() {
     let size = h.get_by_label_contains("Font size").rect();
     assert!(size.width() >= 64.0, "the size field is {} wide: {size:?}", size.width());
     let align = h.get_by_label_contains("Alignment").rect();
-    assert!(align.max.x <= 330.0, "the alignment menu stays inside the pane: {align:?}");
+    // The pane starts a padding before its title.
+    let pane_left = h.get_all_by_label("Properties").map(|n| n.rect().left()).fold(f32::INFINITY, f32::min) - 16.0;
+    assert!(size.left() >= pane_left && align.max.x <= 1400.0, "the alignment menu stays inside the pane: {align:?}");
 }

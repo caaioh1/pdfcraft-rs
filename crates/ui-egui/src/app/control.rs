@@ -127,6 +127,10 @@ impl PdfCraftApp {
                     "tags" => Some(RightPanel::Tags),
                     "search" => Some(RightPanel::Search),
                     "compare" => Some(RightPanel::Compare),
+                    // The inspector is not a side panel: it opens at its own place and the side panel stays as it is.
+                    "properties" => {
+                        return crate::side_panels::command(self, false, &serde_json::json!({ "panel": "properties", "open": true })).map(drop);
+                    }
                     "none" => None,
                     other => return Err(format!("unknown panel {other}")),
                 };

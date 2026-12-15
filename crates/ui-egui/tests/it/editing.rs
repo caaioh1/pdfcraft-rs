@@ -2847,6 +2847,7 @@ fn the_security_notice_wraps_beside_its_buttons_and_lines_up_with_them() {
                 app.set_option(&egui::Context::default(), "language", "en").unwrap();
                 app.open_bytes(&egui::Context::default(), "locked.pdf", None, protected("", "owner", 0b0100)).unwrap();
                 app.set_option(&egui::Context::default(), "panel", "bookmarks").unwrap();
+                crate::support::close_properties(&mut app);
                 app
             }
         });
@@ -8409,9 +8410,11 @@ fn delete_with_the_pointer_on_the_pages_panel_deletes_a_page() {
     let pages = h.state().session.get(id).unwrap().info.pages.len();
     assert!(h.state().views[0].session.image_selection.is_some(), "the picture is selected");
     assert!(h.state().views[0].page_screen_rect(0).is_some(), "on a page on screen");
+    // The panel opens beside its rail button, between the rail and the pages.
+    let rail = h.get_by_role_and_label(egui::accesskit::Role::Button, "Page thumbnails").rect();
     let viewport = h.state().views[0].viewport_rect();
-    assert!(viewport.right() < 1300.0, "the panel lies right of the pages: {viewport:?}");
-    h.hover_at(egui::pos2(viewport.right() + 60.0, viewport.center().y));
+    assert!(rail.right() + 60.0 < viewport.left(), "the panel lies between the rail and the pages: {viewport:?}");
+    h.hover_at(egui::pos2(rail.right() + 60.0, viewport.center().y));
     h.run_steps(2);
     h.key_press(egui::Key::Delete);
     h.run_steps(4);
@@ -10384,6 +10387,7 @@ fn a_paragraph_running_off_its_page_edits_without_covering_the_next_page() {
             let mut app = crate::control::new_app();
             app.set_option(&egui::Context::default(), "language", "en").unwrap();
             app.open_bytes(&egui::Context::default(), "off-page.pdf", None, bytes).unwrap();
+            crate::support::close_properties(&mut app);
             app
         }
     });
@@ -10486,7 +10490,10 @@ fn page_text(h: &Harness<'static, PdfCraftApp>) -> egui::Rect {
 /// Page text keeps its I-beam where the page is visible (#2755).
 #[test]
 fn mode_tabs_keep_the_hand_over_page_text_scrolled_under_them() {
-    let mut h = harness(2, |app| app.set_option(&egui::Context::default(), "left", "closed").unwrap());
+    let mut h = harness(2, |app| {
+        app.set_option(&egui::Context::default(), "left", "closed").unwrap();
+        crate::support::close_properties(app);
+    });
     let text = page_text(&h);
     // Where the page shows, its text takes the I-beam, once the page's text has arrived.
     h.state_mut().views[0].view.go_to = Some(craft::pages::ui::GoTo::Top { page: 0, fraction: 0.3 });
@@ -10507,7 +10514,7 @@ fn mode_tabs_keep_the_hand_over_page_text_scrolled_under_them() {
 /// under the mode bar. The open paragraph's editor must not cover the tabs and take their clicks.
 #[test]
 fn mode_tabs_keep_the_hand_over_a_paragraph_scrolled_under_them() {
-    let mut h = harness(2, |_| {});
+    let mut h = harness(2, crate::support::close_properties);
     assert!(h.execute("edit.edit_text"));
     h.set_option("left", "closed").unwrap();
     h.run_steps(4);
